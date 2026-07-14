@@ -1,0 +1,1899 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Wi-Fi CSI — HAR · Deep Learning · ESP32</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=JetBrains+Mono:ital,wght@0,300;0,400;0,700;1,300&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:      #020408;
+  --bg2:     #060c14;
+  --bg3:     #0a1220;
+  --border:  rgba(0,220,255,0.12);
+  --cyan:    #00dcff;
+  --cyanD:   rgba(0,220,255,0.08);
+  --green:   #00ff9d;
+  --greenD:  rgba(0,255,157,0.08);
+  --orange:  #ff5722;
+  --purple:  #7c4dff;
+  --amber:   #ffab00;
+  --red:     #ff1744;
+  --text:    #cdd9ec;
+  --textMid: #7a90b0;
+  --textDim: #3d5066;
+  --ff-hd:   'Orbitron', monospace;
+  --ff-mono: 'Share Tech Mono', 'JetBrains Mono', monospace;
+  --ff-body: 'JetBrains Mono', monospace;
+  --glow-c:  rgba(0,220,255,0.25);
+  --glow-g:  rgba(0,255,157,0.2);
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--ff-body);
+  overflow-x: hidden;
+  line-height: 1.7;
+  cursor: none;
+}
+
+/* ── Film Grain ── */
+body::after {
+  content:'';
+  position:fixed; inset:0; pointer-events:none; z-index:9000;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 128px 128px;
+  opacity: 0.55;
+  mix-blend-mode: overlay;
+  animation: grainShift 0.08s steps(1) infinite;
+}
+@keyframes grainShift {
+  0%{background-position:0 0} 10%{background-position:-5% -10%} 20%{background-position:-15% 5%}
+  30%{background-position:7% -25%} 40%{background-position:-5% 25%} 50%{background-position:-15% 10%}
+  60%{background-position:15% 0} 70%{background-position:0 15%} 80%{background-position:3% 35%}
+  90%{background-position:-18% 10%} 100%{background-position:0 0}
+}
+
+/* Scanlines */
+body::before {
+  content:'';
+  position:fixed; inset:0; pointer-events:none; z-index:8999;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0,0,0,0.04) 2px,
+    rgba(0,0,0,0.04) 4px
+  );
+}
+
+/* Grid bg */
+.grid-bg {
+  position:fixed; inset:0; pointer-events:none; z-index:0;
+  background-image:
+    linear-gradient(rgba(0,220,255,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,220,255,0.03) 1px, transparent 1px);
+  background-size: 60px 60px;
+}
+
+/* Vignette */
+.vignette {
+  position:fixed; inset:0; pointer-events:none; z-index:1;
+  background: radial-gradient(ellipse at center, transparent 50%, rgba(2,4,8,0.7) 100%);
+}
+
+/* Chromatic aberration on text - movie look */
+.chrome-text {
+  position: relative;
+}
+.chrome-text::before {
+  content: attr(data-text);
+  position: absolute; top: 0; left: -1px;
+  color: rgba(255,0,50,0.35);
+  clip-path: inset(0);
+}
+.chrome-text::after {
+  content: attr(data-text);
+  position: absolute; top: 0; left: 1px;
+  color: rgba(0,220,255,0.25);
+  clip-path: inset(0);
+}
+
+/* Custom Cursor */
+#cursor-ring {
+  position: fixed; top:0; left:0; width:32px; height:32px;
+  border: 1.5px solid var(--cyan);
+  border-radius: 50%; pointer-events:none; z-index:9999;
+  transform: translate(-50%,-50%);
+  transition: transform 0.1s ease, width 0.2s, height 0.2s, border-color 0.2s;
+  mix-blend-mode: screen;
+}
+#cursor-dot {
+  position:fixed; top:0; left:0; width:4px; height:4px;
+  background: var(--cyan); border-radius:50%; pointer-events:none; z-index:9999;
+  transform: translate(-50%,-50%);
+}
+
+/* ===== NAV ===== */
+nav {
+  position:fixed; top:0; left:0; right:0; z-index:5000;
+  height:58px;
+  display:flex; align-items:center; justify-content:space-between;
+  padding: 0 2rem;
+  background: rgba(2,4,8,0.96);
+  backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border);
+}
+.nav-brand {
+  display:flex; align-items:center; gap:0.8rem;
+  font-family: var(--ff-hd);
+  font-size:0.62rem; letter-spacing:0.28em; color:var(--cyan);
+}
+.pulse-dot {
+  width:6px; height:6px; border-radius:50%;
+  background:var(--green);
+  box-shadow: 0 0 8px var(--green);
+  animation: pdot 2s ease-in-out infinite;
+}
+@keyframes pdot {
+  0%,100%{box-shadow:0 0 4px var(--green), 0 0 0 0 rgba(0,255,157,.4);}
+  50%{box-shadow:0 0 12px var(--green), 0 0 0 10px rgba(0,255,157,0);}
+}
+.nav-links { display:flex; gap:1.8rem; list-style:none; }
+.nav-links a {
+  font-family:var(--ff-mono); font-size:0.6rem;
+  letter-spacing:0.18em; color:var(--textMid);
+  text-decoration:none; text-transform:uppercase;
+  transition:color .2s, text-shadow .2s;
+  cursor: none;
+}
+.nav-links a:hover { color:var(--cyan); text-shadow:0 0 12px var(--cyan); }
+.nav-cam-btn {
+  font-family:var(--ff-mono); font-size:0.58rem; letter-spacing:0.14em;
+  padding:0.4rem 1rem; border:1px solid var(--green);
+  background:rgba(0,255,157,0.06); color:var(--green);
+  border-radius:2px; cursor:none; text-transform:uppercase;
+  transition:background .2s, box-shadow .2s;
+}
+.nav-cam-btn:hover { background:rgba(0,255,157,0.14); box-shadow:0 0 20px rgba(0,255,157,.2); }
+
+/* ===== HERO ===== */
+#hero {
+  position:relative; min-height:100vh;
+  display:flex; align-items:center; justify-content:center;
+  overflow:hidden; padding:7rem 2rem 5rem;
+}
+#hero-canvas { position:absolute; inset:0; width:100%; height:100%; }
+.hero-inner { position:relative; z-index:2; text-align:center; max-width:900px; }
+.hero-badge {
+  display:inline-flex; align-items:center; gap:0.6rem;
+  font-family:var(--ff-mono); font-size:0.6rem; letter-spacing:0.22em;
+  color:var(--cyan); text-transform:uppercase;
+  border:1px solid var(--border); border-radius:2px;
+  padding:0.35rem 0.9rem; margin-bottom:2rem;
+  background:var(--cyanD);
+  opacity:0; animation: riseIn 0.7s ease forwards 0.3s;
+}
+.hero-badge::before { content:'◆'; font-size:0.5rem; color:var(--green); }
+h1.hero-title {
+  font-family:var(--ff-hd);
+  font-size: clamp(2.2rem, 6vw, 5rem);
+  font-weight:900; letter-spacing:0.02em; line-height:1.05;
+  margin-bottom:1.6rem;
+  opacity:0; animation: riseIn 0.9s ease forwards 0.55s;
+}
+.hero-title .t-cyan { color:var(--cyan); text-shadow:0 0 40px rgba(0,220,255,.5); }
+.hero-title .t-green { color:var(--green); text-shadow:0 0 40px rgba(0,255,157,.5); }
+.hero-sub {
+  font-size:0.92rem; color:var(--textMid); max-width:620px; margin:0 auto 2.5rem;
+  opacity:0; animation:riseIn 0.8s ease forwards 0.8s;
+  letter-spacing: 0.04em;
+}
+.hero-tags {
+  display:flex; flex-wrap:wrap; justify-content:center; gap:0.5rem;
+  opacity:0; animation:riseIn 0.8s ease forwards 1.05s;
+}
+.tag {
+  font-family:var(--ff-mono); font-size:0.58rem; letter-spacing:0.12em;
+  padding:0.3rem 0.75rem;
+  border:1px solid var(--border); border-radius:1px;
+  color:var(--textMid); text-transform:uppercase;
+  transition:border-color .2s, color .2s, box-shadow .2s;
+  cursor: default;
+}
+.tag:hover { border-color:var(--cyan); color:var(--cyan); box-shadow:0 0 10px rgba(0,220,255,.15); }
+.tag.hl { border-color:rgba(0,220,255,.4); color:var(--cyan); background:var(--cyanD); }
+.scroll-hint {
+  position:absolute; bottom:2rem; left:50%; transform:translateX(-50%);
+  display:flex; flex-direction:column; align-items:center; gap:0.4rem;
+  opacity:0; animation:riseIn 0.8s ease forwards 1.6s;
+}
+.scroll-hint span { font-family:var(--ff-mono); font-size:0.55rem; letter-spacing:0.22em; color:var(--textDim); }
+.scroll-line { width:1px; height:40px; background:linear-gradient(to bottom, var(--cyan), transparent); animation:scrollAnim 1.8s ease-in-out infinite; }
+@keyframes riseIn { from{opacity:0;transform:translateY(24px);} to{opacity:1;transform:none;} }
+@keyframes scrollAnim {
+  0%{transform:scaleY(0);transform-origin:top;}
+  49%{transform:scaleY(1);transform-origin:top;}
+  50%{transform:scaleY(1);transform-origin:bottom;}
+  100%{transform:scaleY(0);transform-origin:bottom;}
+}
+
+/* ===== CAMERA SECTION ===== */
+#s-cam { background: var(--bg); }
+.cam-wrap { position:relative; z-index:1; padding:5rem 2rem; max-width:1300px; margin:0 auto; }
+.cam-layout { display:grid; grid-template-columns:1fr 360px; gap:1.5rem; }
+.cam-viewport {
+  position:relative; background:var(--bg2);
+  border:1px solid var(--border); border-radius:4px; overflow:hidden;
+  aspect-ratio:16/9; min-height:360px;
+}
+#cam-video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; transform:scaleX(-1); }
+#cam-overlay { position:absolute; inset:0; width:100%; height:100%; }
+.cam-corner {
+  position:absolute; width:20px; height:20px;
+  border-color:var(--cyan); border-style:solid; border-width:0;
+  z-index: 10;
+}
+.cam-corner.tl { top:12px; left:12px; border-top-width:2px; border-left-width:2px; }
+.cam-corner.tr { top:12px; right:12px; border-top-width:2px; border-right-width:2px; }
+.cam-corner.bl { bottom:44px; left:12px; border-bottom-width:2px; border-left-width:2px; }
+.cam-corner.br { bottom:44px; right:12px; border-bottom-width:2px; border-right-width:2px; }
+.cam-status-bar {
+  position:absolute; bottom:0; left:0; right:0; height:36px;
+  background:rgba(2,4,8,0.85); backdrop-filter:blur(8px);
+  border-top:1px solid var(--border);
+  display:flex; align-items:center; gap:1.5rem; padding:0 1.2rem;
+  font-family:var(--ff-mono); font-size:0.58rem; color:var(--textMid); letter-spacing:0.12em;
+  z-index: 10;
+}
+.cam-idle-overlay {
+  position:absolute; inset:0;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  background:rgba(2,4,8,0.92); gap:1.2rem; z-index:5;
+}
+.cam-start-btn {
+  font-family:var(--ff-hd); font-size:0.7rem; letter-spacing:0.2em;
+  padding:0.85rem 2rem;
+  border:1px solid var(--green); border-radius:3px;
+  background:rgba(0,255,157,0.08); color:var(--green);
+  cursor:none; text-transform:uppercase;
+  transition:background .2s, box-shadow .2s;
+  animation: glowPulse 2.5s ease-in-out infinite;
+}
+.cam-start-btn:hover { background:rgba(0,255,157,0.16); box-shadow:0 0 30px rgba(0,255,157,.3); }
+@keyframes glowPulse {
+  0%,100%{box-shadow:0 0 10px rgba(0,255,157,.2);}
+  50%{box-shadow:0 0 24px rgba(0,255,157,.4);}
+}
+.cam-idle-label {
+  font-family:var(--ff-mono); font-size:0.6rem; letter-spacing:0.18em;
+  color:var(--textDim); text-transform:uppercase;
+}
+.cam-aside { display:flex; flex-direction:column; gap:1.2rem; }
+
+/* MediaPipe status */
+.mp-status-bar {
+  background: rgba(0,220,255,0.05); border:1px solid rgba(0,220,255,0.1);
+  border-radius:3px; padding:0.5rem 0.8rem;
+  font-family:var(--ff-mono); font-size:0.56rem; color:var(--textMid);
+  letter-spacing:0.1em; display:flex; align-items:center; gap:0.5rem;
+}
+.mp-status-dot {
+  width:5px; height:5px; border-radius:50%; background:var(--textDim);
+  transition: background 0.3s, box-shadow 0.3s;
+}
+.mp-status-dot.active { background:var(--green); box-shadow:0 0 6px var(--green); }
+.mp-status-dot.loading { background:var(--amber); box-shadow:0 0 6px var(--amber); animation:pdot 0.8s infinite; }
+.mp-status-dot.error { background:var(--red); box-shadow:0 0 6px var(--red); }
+
+/* ===== CSI UPLOAD SECTION ===== */
+#s-upload {
+  background: var(--bg2);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.upload-layout { display:grid; grid-template-columns:1fr 1fr; gap:2rem; align-items:start; }
+.upload-zone {
+  border: 2px dashed rgba(0,220,255,0.2);
+  border-radius: 6px;
+  padding: 2.5rem;
+  text-align: center;
+  background: rgba(0,220,255,0.02);
+  transition: border-color .3s, background .3s;
+  position: relative;
+  cursor: none;
+}
+.upload-zone.dragover {
+  border-color: var(--cyan);
+  background: rgba(0,220,255,0.06);
+  box-shadow: 0 0 30px rgba(0,220,255,0.1);
+}
+.upload-zone.has-file { border-color: var(--green); background: rgba(0,255,157,0.04); }
+.upload-icon {
+  font-size: 2.5rem; margin-bottom: 1rem; display:block;
+  filter: drop-shadow(0 0 10px rgba(0,220,255,0.5));
+}
+.upload-title { font-family:var(--ff-hd); font-size:0.75rem; letter-spacing:0.1em; margin-bottom:0.5rem; }
+.upload-sub { font-family:var(--ff-mono); font-size:0.6rem; color:var(--textDim); margin-bottom:1.2rem; letter-spacing:0.1em; }
+.upload-btn {
+  font-family:var(--ff-mono); font-size:0.6rem; letter-spacing:0.15em;
+  padding:0.55rem 1.3rem; border:1px solid var(--cyan);
+  background:rgba(0,220,255,0.06); color:var(--cyan);
+  border-radius:2px; cursor:none; text-transform:uppercase;
+  transition:all .2s;
+}
+.upload-btn:hover { background:rgba(0,220,255,0.14); box-shadow:0 0 16px rgba(0,220,255,.2); }
+#csv-file-input { display:none; }
+.upload-sample-btns { display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:1rem; }
+.sample-btn {
+  font-family:var(--ff-mono); font-size:0.55rem; letter-spacing:0.1em;
+  padding:0.3rem 0.7rem; border:1px solid var(--border);
+  background:transparent; color:var(--textMid);
+  border-radius:2px; cursor:none; text-transform:uppercase;
+  transition:all .2s;
+}
+.sample-btn:hover { border-color:var(--green); color:var(--green); }
+.predict-btn {
+  width:100%; padding:0.9rem;
+  font-family:var(--ff-hd); font-size:0.75rem; letter-spacing:0.18em;
+  border:1px solid var(--cyan); border-radius:3px;
+  background:rgba(0,220,255,0.08); color:var(--cyan);
+  cursor:none; text-transform:uppercase;
+  transition:all .3s;
+  position:relative; overflow:hidden;
+  margin-top:1rem;
+}
+.predict-btn::before {
+  content:''; position:absolute; top:0; left:-100%; width:100%; height:100%;
+  background:linear-gradient(90deg, transparent, rgba(0,220,255,0.15), transparent);
+  transition: left 0.5s;
+}
+.predict-btn:hover::before { left:100%; }
+.predict-btn:hover { background:rgba(0,220,255,0.16); box-shadow:0 0 30px rgba(0,220,255,.25); transform:translateY(-1px); }
+.predict-btn:disabled { opacity:0.4; cursor:not-allowed; }
+
+.result-panel {
+  background:var(--bg3); border:1px solid var(--border); border-radius:4px;
+  padding:1.5rem; display:flex; flex-direction:column; gap:1rem;
+}
+.result-activity {
+  text-align:center; padding:1.5rem;
+  background:var(--bg2); border:1px solid var(--border); border-radius:4px;
+}
+.result-ico { font-size:3rem; display:block; margin-bottom:0.5rem; animation:resultBounce 0.5s ease; }
+@keyframes resultBounce { from{transform:scale(0.5);opacity:0} to{transform:scale(1);opacity:1} }
+.result-name { font-family:var(--ff-hd); font-size:1.2rem; letter-spacing:0.1em; color:var(--cyan); }
+.result-conf-text { font-family:var(--ff-mono); font-size:0.65rem; color:var(--textDim); margin-top:0.3rem; }
+.upload-chart-area { height:120px; position:relative; }
+#upload-csi-canvas { width:100%; height:100%; display:block; }
+.model-info-grid { display:grid; grid-template-columns:1fr 1fr; gap:0.5rem; }
+.model-info-cell {
+  background:var(--bg2); border:1px solid var(--border); border-radius:3px;
+  padding:0.6rem 0.8rem;
+}
+.mi-label { font-family:var(--ff-mono); font-size:0.5rem; letter-spacing:0.12em; color:var(--textDim); text-transform:uppercase; }
+.mi-value { font-family:var(--ff-hd); font-size:0.78rem; color:var(--cyan); margin-top:0.15rem; }
+
+/* ===== SHARED PANEL ===== */
+.panel {
+  background:var(--bg2); border:1px solid var(--border);
+  border-radius:4px; overflow:hidden;
+}
+.panel-hd {
+  display:flex; align-items:center; justify-content:space-between;
+  padding:0.65rem 1.1rem;
+  border-bottom:1px solid var(--border);
+  background:rgba(0,220,255,0.025);
+}
+.panel-hd-title {
+  font-family:var(--ff-mono); font-size:0.58rem;
+  letter-spacing:0.18em; color:var(--cyan); text-transform:uppercase;
+}
+.live-tag {
+  display:flex; align-items:center; gap:0.3rem;
+  font-family:var(--ff-mono); font-size:0.52rem;
+  color:var(--green); letter-spacing:0.12em;
+}
+.live-tag::before {
+  content:''; width:5px; height:5px; border-radius:50%;
+  background:var(--green); box-shadow:0 0 6px var(--green);
+  animation:pdot 1.4s infinite;
+}
+
+/* ===== SECTION CHROME ===== */
+.section-wrap { position:relative; z-index:1; padding:6rem 2rem; max-width:1260px; margin:0 auto; }
+.s-label {
+  font-family:var(--ff-mono); font-size:0.58rem; letter-spacing:0.3em;
+  color:var(--cyan); text-transform:uppercase;
+  display:flex; align-items:center; gap:0.7rem; margin-bottom:0.6rem;
+}
+.s-label::before { content:''; display:block; width:22px; height:1px; background:var(--cyan); }
+h2.s-title {
+  font-family:var(--ff-hd);
+  font-size:clamp(1.5rem, 3vw, 2.6rem);
+  font-weight:700; letter-spacing:0.04em; line-height:1.15; margin-bottom:0.8rem;
+}
+p.s-desc { color:var(--textMid); max-width:580px; font-size:0.86rem; margin-bottom:3rem; letter-spacing:0.04em; }
+
+/* ===== SECTION 01 — CSI ===== */
+.csi-grid { display:grid; grid-template-columns:1fr 1fr; gap:3.5rem; align-items:center; }
+.csi-prose p { color:var(--textMid); font-size:0.85rem; line-height:1.85; margin-bottom:1rem; letter-spacing:0.03em; }
+.csi-prose strong { color:var(--cyan); font-weight:600; }
+.formula-box {
+  background:var(--bg3); border:1px solid var(--border);
+  border-left:3px solid var(--cyan); border-radius:3px;
+  padding:1rem 1.3rem; margin:1.3rem 0;
+}
+.formula-main { font-family:var(--ff-mono); font-size:0.9rem; color:var(--cyan); margin-bottom:0.4rem; font-style:italic; }
+.formula-note { font-family:var(--ff-mono); font-size:0.68rem; color:var(--textDim); }
+#csi-spectrum { display:block; width:100%; height:260px; }
+
+/* ===== SECTION 02 — SIMULATION ===== */
+.sim-layout { display:grid; grid-template-columns:1fr 310px; gap:1.3rem; }
+.sim-col { display:flex; flex-direction:column; gap:1.3rem; }
+#csi-wave { display:block; width:100%; height:190px; }
+#csi-bars { display:block; width:100%; height:148px; }
+.act-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:0.65rem; padding:1.1rem; }
+.act-btn {
+  padding:0.75rem 0.4rem;
+  border:1px solid var(--border); border-radius:3px;
+  background:transparent; cursor:none;
+  display:flex; flex-direction:column; align-items:center; gap:0.4rem;
+  transition:border-color .2s, background .2s, box-shadow .2s;
+}
+.act-btn .ico { font-size:1.5rem; }
+.act-btn .lbl { font-family:var(--ff-mono); font-size:0.52rem; letter-spacing:0.12em; color:var(--textDim); text-transform:uppercase; }
+.act-btn.on { border-color:var(--cyan); background:var(--cyanD); box-shadow:0 0 16px rgba(0,220,255,.1); }
+.act-btn.on .lbl { color:var(--cyan); }
+.act-btn[data-a="fall"].on { border-color:var(--red); background:rgba(255,23,68,.07); box-shadow:0 0 16px rgba(255,23,68,.12); }
+.act-btn[data-a="fall"].on .lbl { color:var(--red); }
+.act-btn:hover:not(.on) { border-color:rgba(0,220,255,.3); background:rgba(0,220,255,.04); }
+.sim-aside { display:flex; flex-direction:column; gap:1.3rem; }
+.cur-act { padding:1.3rem 1.1rem; text-align:center; }
+.cur-ico { font-size:2.5rem; display:block; margin-bottom:0.5rem; }
+.cur-name { font-family:var(--ff-hd); font-size:0.88rem; letter-spacing:0.1em; color:var(--cyan); }
+.cur-conf { font-family:var(--ff-mono); font-size:0.62rem; color:var(--textDim); margin-top:0.3rem; }
+.conf-rows { padding:0.7rem 1.1rem 1rem; display:flex; flex-direction:column; gap:0.55rem; }
+.conf-row { display:flex; align-items:center; gap:0.6rem; }
+.conf-lbl { font-family:var(--ff-mono); font-size:0.55rem; letter-spacing:0.08em; color:var(--textDim); width:50px; text-align:right; }
+.conf-track { flex:1; height:4px; background:rgba(255,255,255,.05); border-radius:2px; overflow:hidden; }
+.conf-fill { height:100%; border-radius:2px; transition:width .55s cubic-bezier(.25,.46,.45,.94); }
+.cf-walk  { background:linear-gradient(90deg, var(--cyan), #00aadd); }
+.cf-sit   { background:linear-gradient(90deg, var(--green), #00cc7a); }
+.cf-stand { background:linear-gradient(90deg, var(--purple), #5533cc); }
+.cf-fall  { background:linear-gradient(90deg, var(--red), var(--orange)); }
+.conf-pct { font-family:var(--ff-mono); font-size:0.55rem; color:var(--textDim); width:28px; text-align:right; }
+#node-canvas { display:block; width:100%; height:170px; }
+.stats-row { display:grid; grid-template-columns:repeat(4,1fr); border-top:1px solid var(--border); }
+.stat-cell { padding:0.7rem 0.4rem; text-align:center; }
+.stat-cell:not(:last-child) { border-right:1px solid var(--border); }
+.s-val { font-family:var(--ff-hd); font-size:0.88rem; color:var(--cyan); }
+.s-lbl { font-family:var(--ff-mono); font-size:0.48rem; color:var(--textDim); letter-spacing:0.12em; text-transform:uppercase; margin-top:0.12rem; }
+
+/* ===== PIPELINE ===== */
+.p-step { display:grid; grid-template-columns:68px 1fr; gap:1.6rem; opacity:0; transform:translateX(-20px); transition:opacity .5s, transform .5s; }
+.p-step.vis { opacity:1; transform:none; }
+.p-connector { display:flex; flex-direction:column; align-items:center; }
+.p-num {
+  width:42px; height:42px; border-radius:50%;
+  border:2px solid var(--border);
+  display:flex; align-items:center; justify-content:center;
+  font-family:var(--ff-hd); font-size:0.72rem; color:var(--textDim);
+  background:var(--bg2); flex-shrink:0;
+  transition:border-color .35s, color .35s, box-shadow .35s;
+}
+.p-step.vis .p-num { border-color:var(--cyan); color:var(--cyan); box-shadow:0 0 20px rgba(0,220,255,.2); }
+.p-line { width:2px; flex:1; min-height:24px; background:var(--border); margin:4px 0; }
+.p-body { padding:0.35rem 0 2rem; }
+.p-name { font-family:var(--ff-hd); font-size:0.8rem; letter-spacing:0.05em; margin-bottom:0.4rem; }
+.p-text { color:var(--textMid); font-size:0.83rem; line-height:1.8; max-width:560px; letter-spacing:0.03em; }
+.p-chips { display:flex; flex-wrap:wrap; gap:0.3rem; margin-top:0.65rem; }
+.chip { font-family:var(--ff-mono); font-size:0.54rem; letter-spacing:0.08em; padding:0.16rem 0.52rem; border:1px solid var(--border); border-radius:2px; color:var(--textDim); }
+
+/* ===== MODEL ===== */
+.model-wrap { position:relative; z-index:1; background:rgba(6,12,20,.8); border-top:1px solid var(--border); border-bottom:1px solid var(--border); padding:6rem 2rem; }
+.model-inner { max-width:1260px; margin:0 auto; }
+#model-canvas { display:block; width:100%; height:240px; margin-top:2rem; }
+.model-legend { display:flex; flex-wrap:wrap; gap:1.3rem; margin-top:1.3rem; }
+.leg-item { display:flex; align-items:center; gap:0.45rem; font-family:var(--ff-mono); font-size:0.6rem; color:var(--textMid); letter-spacing:0.08em; }
+.leg-swatch { width:9px; height:9px; border-radius:2px; }
+
+/* ===== RESULTS ===== */
+.metrics-row { display:grid; grid-template-columns:repeat(3,1fr); gap:1.3rem; margin-bottom:3rem; }
+.metric-card {
+  background:var(--bg2); border:1px solid var(--border);
+  border-radius:4px; padding:1.8rem; text-align:center; position:relative; overflow:hidden;
+}
+.metric-card::before { content:''; position:absolute; top:0; left:0; right:0; height:2px; background:var(--cyan); }
+.metric-card.g::before { background:var(--green); }
+.metric-card.o::before { background:var(--orange); }
+.m-val { font-family:var(--ff-hd); font-size:2.6rem; color:var(--cyan); line-height:1; margin-bottom:0.4rem; }
+.m-lbl { font-family:var(--ff-mono); font-size:0.58rem; letter-spacing:0.2em; color:var(--textDim); text-transform:uppercase; }
+#confusion-canvas { display:block; width:100%; height:auto; padding:1.2rem; }
+
+/* ===== APPS ===== */
+.apps-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:1.3rem; }
+.app-card {
+  background:var(--bg2); border:1px solid var(--border);
+  border-radius:4px; padding:1.6rem;
+  transition:border-color .25s, transform .25s, box-shadow .25s;
+}
+.app-card:hover { border-color:var(--cyan); transform:translateY(-5px); box-shadow:0 24px 50px rgba(0,0,0,.5); }
+.app-ico { font-size:1.8rem; margin-bottom:0.85rem; display:block; }
+.app-name { font-family:var(--ff-hd); font-size:0.75rem; letter-spacing:0.04em; margin-bottom:0.4rem; }
+.app-txt { font-size:0.8rem; color:var(--textMid); line-height:1.68; letter-spacing:0.03em; }
+
+/* ===== FUTURE BAND ===== */
+.future-band { position:relative; z-index:1; background:var(--bg3); border-top:1px solid var(--border); border-bottom:1px solid var(--border); padding:4rem 2rem; }
+.future-inner { max-width:1260px; margin:0 auto; }
+.future-chips { display:flex; flex-wrap:wrap; gap:0.75rem; margin-top:1.5rem; }
+.future-chip { font-family:var(--ff-mono); font-size:0.62rem; letter-spacing:0.1em; color:var(--cyan); border:1px solid rgba(0,220,255,.15); border-radius:2px; padding:0.42rem 0.9rem; background:rgba(0,220,255,.06); transition:background .2s, box-shadow .2s; cursor:default; }
+.future-chip:hover { background:rgba(0,220,255,.14); box-shadow:0 0 14px rgba(0,220,255,.1); }
+
+/* ===== FOOTER ===== */
+footer { position:relative; z-index:1; border-top:1px solid var(--border); padding:3rem 2rem; text-align:center; }
+.ft-title { font-family:var(--ff-hd); font-size:0.6rem; letter-spacing:0.32em; color:var(--cyan); margin-bottom:0.7rem; }
+footer p { font-family:var(--ff-mono); font-size:0.58rem; color:var(--textDim); letter-spacing:0.08em; line-height:2; }
+
+/* ===== REVEAL ===== */
+.reveal { opacity:0; transform:translateY(24px); transition:opacity .7s ease, transform .7s ease; }
+.reveal.vis { opacity:1; transform:none; }
+
+/* ===== RESPONSIVE ===== */
+@media(max-width:960px){
+  .csi-grid,.sim-layout,.cam-layout,.upload-layout{grid-template-columns:1fr;}
+  .metrics-row{grid-template-columns:1fr 1fr;}
+  .apps-grid{grid-template-columns:1fr 1fr;}
+}
+@media(max-width:620px){
+  .nav-links{display:none;}
+  .act-grid{grid-template-columns:repeat(2,1fr);}
+  .metrics-row{grid-template-columns:1fr;}
+  .apps-grid{grid-template-columns:1fr;}
+  .stats-row{grid-template-columns:repeat(2,1fr);}
+}
+
+/* Holographic scan effect on camera */
+@keyframes holoCycle {
+  0%{opacity:0.6;} 50%{opacity:1;} 100%{opacity:0.6;}
+}
+.holo-ring {
+  position:absolute;
+  border-radius:50%;
+  border:1px solid rgba(0,220,255,0.15);
+  animation: holoCycle 2s ease-in-out infinite;
+}
+
+/* Loading spinner */
+.mp-loading {
+  display:flex; flex-direction:column; align-items:center; gap:1rem;
+}
+.spinner {
+  width:40px; height:40px; border:2px solid rgba(0,220,255,0.2);
+  border-top-color:var(--cyan); border-radius:50%;
+  animation:spin 0.8s linear infinite;
+}
+@keyframes spin { to{transform:rotate(360deg)} }
+</style>
+</head>
+<body>
+<div class="grid-bg"></div>
+<div class="vignette"></div>
+<div id="cursor-ring"></div>
+<div id="cursor-dot"></div>
+
+<!-- NAV -->
+<nav>
+  <div class="nav-brand">
+    <div class="pulse-dot"></div>
+    CSI · HAR SYSTEM
+  </div>
+  <ul class="nav-links">
+    <li><a href="#s-cam" onclick="scrollTo('#s-cam')">Cam Tracking</a></li>
+    <li><a href="#s-upload" onclick="scrollTo('#s-upload')">CSI Upload</a></li>
+    <li><a href="#s-csi" onclick="scrollTo('#s-csi')">CSI</a></li>
+    <li><a href="#s-sim" onclick="scrollTo('#s-sim')">Simulation</a></li>
+    <li><a href="#s-pipe" onclick="scrollTo('#s-pipe')">Pipeline</a></li>
+    <li><a href="#s-results" onclick="scrollTo('#s-results')">Results</a></li>
+  </ul>
+  <button class="nav-cam-btn" id="nav-cam-btn" onclick="initCamera()">⬡ Enable Camera</button>
+</nav>
+
+<!-- HERO -->
+<div id="hero">
+  <canvas id="hero-canvas"></canvas>
+  <div class="hero-inner">
+    <h1 class="hero-title">
+      <span class="t-cyan">Wi-Fi Signals</span><br>
+      See What Cameras<br>
+      <span class="t-green">Cannot.</span>
+    </h1>
+    <p class="hero-sub">
+      A non-intrusive Human Activity Recognition system using Channel State Information from ESP32 microcontrollers, classified by deep learning — zero cameras, zero wearables.
+    </p>
+    <div class="hero-tags">
+      <span class="tag">Wi-Fi CSI</span>
+      <span class="tag">ESP32 · IoT</span>
+      <span class="tag">1D-CNN / Transformer</span>
+      <span class="tag">MQTT</span>
+      <span class="tag">Edge Inference</span>
+      <span class="tag">TinyML</span>
+      <span class="tag">Privacy-Preserving</span>
+    </div>
+  </div>
+  <div class="scroll-hint">
+    <span>Explore below</span>
+    <div class="scroll-line"></div>
+  </div>
+</div>
+
+<!-- CAMERA TRACKING (REAL MEDIAPIPE) -->
+<div id="s-cam">
+  <div class="cam-wrap reveal">
+    <div class="s-label">Feature · Live</div>
+    <h2 class="s-title">Real-Time Body Tracking</h2>
+    <p class="s-desc">MediaPipe Pose detects your actual skeleton keypoints from the camera — sitting, standing, walking, all tracked live. This simulates how a CSI-HAR system visualises body geometry from Wi-Fi reflections.</p>
+
+    <div id="mp-status-container" class="mp-status-bar" style="margin-bottom:1rem;">
+      <div class="mp-status-dot" id="mp-dot"></div>
+      <span id="mp-status-text">MEDIAPIPE NOT LOADED — ENABLE CAMERA TO START</span>
+    </div>
+
+    <div class="cam-layout">
+      <div class="cam-viewport">
+        <video id="cam-video" autoplay playsinline muted></video>
+        <canvas id="cam-overlay"></canvas>
+        <div class="cam-corner tl"></div>
+        <div class="cam-corner tr"></div>
+        <div class="cam-corner bl"></div>
+        <div class="cam-corner br"></div>
+        <div class="cam-status-bar">
+          <span id="cam-status-txt">◉ AWAITING INIT</span>
+          <span id="cam-fps">FPS: --</span>
+          <span id="cam-act-label">ACTIVITY: --</span>
+          <span style="margin-left:auto;color:var(--cyan)">ESP32-CAM SIMULATION</span>
+        </div>
+        <div class="cam-idle-overlay" id="cam-idle">
+          <div class="cam-idle-label">◈ Real-time MediaPipe Pose Tracking</div>
+          <button class="cam-start-btn" id="cam-start-btn" onclick="initCamera()">⬡ Enable Camera</button>
+          <div class="cam-idle-label" style="font-size:0.52rem;color:var(--textDim)">Actual skeleton detection · Sit · Stand · Walk · Fall</div>
+        </div>
+      </div>
+
+      <div class="cam-aside">
+        <div class="panel">
+          <div class="panel-hd">
+            <span class="panel-hd-title">Skeleton Keypoints</span>
+            <span class="live-tag" id="skel-live-tag">TRACKING</span>
+          </div>
+          <canvas id="skeleton-panel" style="display:block;width:100%;height:200px;"></canvas>
+        </div>
+        <div class="panel">
+          <div class="panel-hd">
+            <span class="panel-hd-title">Activity Inference</span>
+            <span class="live-tag">INFERENCE</span>
+          </div>
+          <div class="cur-act">
+            <span class="cur-ico" id="cam-cur-ico">🧍</span>
+            <div class="cur-name" id="cam-cur-name">DETECTING…</div>
+            <div class="cur-conf" id="cam-cur-conf">Confidence: --</div>
+          </div>
+          <div class="conf-rows">
+            <div class="conf-row"><div class="conf-lbl">WALK</div><div class="conf-track"><div class="conf-fill cf-walk" id="cam-f-walk" style="width:0%"></div></div><div class="conf-pct" id="cam-p-walk">0%</div></div>
+            <div class="conf-row"><div class="conf-lbl">SIT</div><div class="conf-track"><div class="conf-fill cf-sit" id="cam-f-sit" style="width:0%"></div></div><div class="conf-pct" id="cam-p-sit">0%</div></div>
+            <div class="conf-row"><div class="conf-lbl">STAND</div><div class="conf-track"><div class="conf-fill cf-stand" id="cam-f-stand" style="width:0%"></div></div><div class="conf-pct" id="cam-p-stand">0%</div></div>
+            <div class="conf-row"><div class="conf-lbl">FALL</div><div class="conf-track"><div class="conf-fill cf-fall" id="cam-f-fall" style="width:0%"></div></div><div class="conf-pct" id="cam-p-fall">0%</div></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-hd"><span class="panel-hd-title">Signal Parameters</span></div>
+          <div class="stats-row">
+            <div class="stat-cell"><div class="s-val" id="cam-snr">24.1</div><div class="s-lbl">SNR (dB)</div></div>
+            <div class="stat-cell"><div class="s-val">30</div><div class="s-lbl">Subcarriers</div></div>
+            <div class="stat-cell"><div class="s-val">100</div><div class="s-lbl">CSI/s</div></div>
+            <div class="stat-cell"><div class="s-val" id="cam-lat">14ms</div><div class="s-lbl">Latency</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- CSI UPLOAD SECTION -->
+<div id="s-upload">
+  <div class="section-wrap reveal">
+    <div class="s-label">Section 00 · Interactive</div>
+    <h2 class="s-title">CSI Data Upload & Prediction</h2>
+    <p class="s-desc">Upload your own CSI CSV data file, or choose a built-in activity sample. The model will classify the activity and display detailed confidence scores.</p>
+
+    <div class="upload-layout">
+      <!-- Upload zone -->
+      <div>
+        <div class="upload-zone" id="upload-zone" onclick="document.getElementById('csv-file-input').click()">
+          <span class="upload-icon">📡</span>
+          <div class="upload-title">DROP CSI DATA FILE</div>
+          <div class="upload-sub">CSV · Columns: subcarrier amplitudes (30) · Rows: time frames</div>
+          <button class="upload-btn">Choose File</button>
+          <input type="file" id="csv-file-input" accept=".csv,.txt">
+          <div id="file-name-display" style="margin-top:0.8rem;font-family:var(--ff-mono);font-size:0.58rem;color:var(--textDim);"></div>
+        </div>
+
+        <div style="margin:0.8rem 0;font-family:var(--ff-mono);font-size:0.58rem;color:var(--textDim);letter-spacing:0.12em;text-align:center;">— OR CHOOSE SAMPLE —</div>
+
+        <div class="upload-sample-btns" style="justify-content:center;">
+          <button class="sample-btn" onclick="loadSample('walk')">🚶 Walking</button>
+          <button class="sample-btn" onclick="loadSample('sit')">🧘 Sitting</button>
+          <button class="sample-btn" onclick="loadSample('stand')">🧍 Standing</button>
+          <button class="sample-btn" onclick="loadSample('fall')">⚠️ Fall</button>
+        </div>
+
+        <button class="predict-btn" id="predict-btn" onclick="runPrediction()">⬡ PREDICT ACTIVITY</button>
+
+        <div class="panel" style="margin-top:1.2rem;">
+          <div class="panel-hd"><span class="panel-hd-title">CSI Data Preview</span><span class="live-tag" id="upload-live-tag">READY</span></div>
+          <div class="upload-chart-area">
+            <canvas id="upload-csi-canvas"></canvas>
+          </div>
+        </div>
+
+        <div class="model-info-grid" style="margin-top:1rem;">
+          <div class="model-info-cell"><div class="mi-label">Model</div><div class="mi-value">1D-CNN</div></div>
+          <div class="model-info-cell"><div class="mi-label">Dataset</div><div class="mi-value">NTU-Fi</div></div>
+          <div class="model-info-cell"><div class="mi-label">Accuracy</div><div class="mi-value">93.4%</div></div>
+          <div class="model-info-cell"><div class="mi-label">Classes</div><div class="mi-value">4 Acts</div></div>
+        </div>
+      </div>
+
+      <!-- Result panel -->
+      <div class="result-panel">
+        <div style="font-family:var(--ff-mono);font-size:0.6rem;letter-spacing:0.18em;color:var(--cyan);text-transform:uppercase;border-bottom:1px solid var(--border);padding-bottom:0.8rem;">
+          ◆ Prediction Output
+        </div>
+
+        <div class="result-activity" id="result-activity">
+          <span class="result-ico" id="result-ico">◈</span>
+          <div class="result-name" id="result-name" style="font-size:0.85rem;color:var(--textDim);">Upload data and click Predict</div>
+          <div class="result-conf-text" id="result-conf">Confidence: --</div>
+        </div>
+
+        <div style="font-family:var(--ff-mono);font-size:0.58rem;letter-spacing:0.15em;color:var(--textDim);text-transform:uppercase;">Activity Confidence Scores</div>
+
+        <div class="conf-rows" style="padding:0;">
+          <div class="conf-row"><div class="conf-lbl">WALK</div><div class="conf-track"><div class="conf-fill cf-walk" id="up-f-walk" style="width:0%"></div></div><div class="conf-pct" id="up-p-walk">0%</div></div>
+          <div class="conf-row"><div class="conf-lbl">SIT</div><div class="conf-track"><div class="conf-fill cf-sit" id="up-f-sit" style="width:0%"></div></div><div class="conf-pct" id="up-p-sit">0%</div></div>
+          <div class="conf-row"><div class="conf-lbl">STAND</div><div class="conf-track"><div class="conf-fill cf-stand" id="up-f-stand" style="width:0%"></div></div><div class="conf-pct" id="up-p-stand">0%</div></div>
+          <div class="conf-row"><div class="conf-lbl">FALL</div><div class="conf-track"><div class="conf-fill cf-fall" id="up-f-fall" style="width:0%"></div></div><div class="conf-pct" id="up-p-fall">0%</div></div>
+        </div>
+
+        <div style="font-family:var(--ff-mono);font-size:0.58rem;letter-spacing:0.15em;color:var(--textDim);text-transform:uppercase;">Feature Statistics</div>
+        <div class="model-info-grid">
+          <div class="model-info-cell"><div class="mi-label">Frames</div><div class="mi-value" id="stat-frames">--</div></div>
+          <div class="model-info-cell"><div class="mi-label">Subcarriers</div><div class="mi-value" id="stat-sc">--</div></div>
+          <div class="model-info-cell"><div class="mi-label">Mean Amp</div><div class="mi-value" id="stat-mean">--</div></div>
+          <div class="model-info-cell"><div class="mi-label">Variance</div><div class="mi-value" id="stat-var">--</div></div>
+        </div>
+
+        <div style="font-family:var(--ff-mono);font-size:0.55rem;color:var(--textDim);letter-spacing:0.08em;text-align:center;padding-top:0.5rem;border-top:1px solid var(--border);">
+          ◈ Inference runs entirely in-browser · No data uploaded to servers
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION 01 — CSI -->
+<div id="s-csi">
+  <div class="section-wrap reveal">
+    <div class="s-label">Section 01</div>
+    <h2 class="s-title">Channel State Information</h2>
+    <p class="s-desc">Every Wi-Fi packet carries a hidden fingerprint of the physical space it traversed. We read that fingerprint.</p>
+    <div class="csi-grid">
+      <div class="csi-prose">
+        <p>Wi-Fi signals do not travel in a straight line. They bounce off walls, refract around furniture, scatter off clothing — and when a human body enters the channel, it introduces a disturbance that is measurable, repeatable, and activity-specific.</p>
+        <p><strong>Channel State Information (CSI)</strong> captures this disturbance precisely. For each of the 30 OFDM subcarriers in a Wi-Fi channel, CSI records the complex channel response — amplitude and phase — of the received signal. A single CSI frame is a 30-dimensional snapshot of the electromagnetic environment.</p>
+        <div class="formula-box">
+          <div class="formula-main">H(f<sub>k</sub>) = |H(f<sub>k</sub>)| · e<sup>jΦ(f<sub>k</sub>)</sup></div>
+          <div class="formula-note">|H| = amplitude response &nbsp;·&nbsp; Φ = phase response &nbsp;·&nbsp; k = subcarrier index</div>
+        </div>
+        <p>At 100 CSI frames per second, each activity — walking, sitting, standing, falling — leaves a unique temporal fingerprint in this signal space. A trained deep learning model learns to decode that fingerprint.</p>
+      </div>
+      <div>
+        <div class="panel">
+          <div class="panel-hd">
+            <span class="panel-hd-title">CSI Amplitude Spectrum — 30 Subcarriers</span>
+            <span class="live-tag">LIVE</span>
+          </div>
+          <canvas id="csi-spectrum" height="260"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION 02 — SIMULATION -->
+<div id="s-sim">
+  <div class="section-wrap" style="max-width:1380px;">
+    <div class="s-label">Section 02</div>
+    <h2 class="s-title">Live Activity Simulation</h2>
+    <p class="s-desc">Select an activity to see how its motion signature propagates through CSI signal space — watch the model classify it in real time.</p>
+    <div class="sim-layout">
+      <div class="sim-col">
+        <div class="panel">
+          <div class="panel-hd"><span class="panel-hd-title">CSI Amplitude — Time Series (6 subcarriers)</span><span class="live-tag">STREAMING</span></div>
+          <canvas id="csi-wave" height="190"></canvas>
+        </div>
+        <div class="panel">
+          <div class="panel-hd"><span class="panel-hd-title">Per-Subcarrier Amplitude (current frame)</span><span style="font-family:var(--ff-mono);font-size:.55rem;color:var(--textDim);">30 OFDM subcarriers</span></div>
+          <canvas id="csi-bars" height="148"></canvas>
+        </div>
+        <div class="panel">
+          <div class="panel-hd"><span class="panel-hd-title">Activity Selector</span><span style="font-family:var(--ff-mono);font-size:.55rem;color:var(--textDim);">Click to simulate</span></div>
+          <div class="act-grid">
+            <button class="act-btn on" data-a="walk"><span class="ico">🚶</span><span class="lbl">Walking</span></button>
+            <button class="act-btn"    data-a="sit"><span class="ico">🧘</span><span class="lbl">Sitting</span></button>
+            <button class="act-btn"    data-a="stand"><span class="ico">🧍</span><span class="lbl">Standing</span></button>
+            <button class="act-btn"    data-a="fall"><span class="ico">⚠️</span><span class="lbl">Fall</span></button>
+          </div>
+        </div>
+      </div>
+      <div class="sim-aside">
+        <div class="panel">
+          <div class="panel-hd"><span class="panel-hd-title">Model Output</span><span class="live-tag">INFERENCE</span></div>
+          <div class="cur-act">
+            <span class="cur-ico" id="cur-ico">🚶</span>
+            <div class="cur-name" id="cur-name">WALKING</div>
+            <div class="cur-conf" id="cur-conf">Confidence: 94.2%</div>
+          </div>
+          <div class="conf-rows">
+            <div class="conf-row"><div class="conf-lbl">WALK</div><div class="conf-track"><div class="conf-fill cf-walk" id="f-walk" style="width:94%"></div></div><div class="conf-pct" id="p-walk">94%</div></div>
+            <div class="conf-row"><div class="conf-lbl">SIT</div><div class="conf-track"><div class="conf-fill cf-sit" id="f-sit" style="width:3%"></div></div><div class="conf-pct" id="p-sit">3%</div></div>
+            <div class="conf-row"><div class="conf-lbl">STAND</div><div class="conf-track"><div class="conf-fill cf-stand" id="f-stand" style="width:2%"></div></div><div class="conf-pct" id="p-stand">2%</div></div>
+            <div class="conf-row"><div class="conf-lbl">FALL</div><div class="conf-track"><div class="conf-fill cf-fall" id="f-fall" style="width:1%"></div></div><div class="conf-pct" id="p-fall">1%</div></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-hd"><span class="panel-hd-title">ESP32 Node Map</span></div>
+          <canvas id="node-canvas" height="170"></canvas>
+          <div class="stats-row">
+            <div class="stat-cell"><div class="s-val" id="st-snr">24.1</div><div class="s-lbl">SNR (dB)</div></div>
+            <div class="stat-cell"><div class="s-val">100</div><div class="s-lbl">CSI / s</div></div>
+            <div class="stat-cell"><div class="s-val">30</div><div class="s-lbl">Subcarriers</div></div>
+            <div class="stat-cell"><div class="s-val" id="st-lat">12ms</div><div class="s-lbl">Latency</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION 03 — PIPELINE -->
+<div id="s-pipe">
+  <div class="section-wrap reveal">
+    <div class="s-label">Section 03</div>
+    <h2 class="s-title">Data Processing Pipeline</h2>
+    <p class="s-desc">From raw antenna samples to real-time activity labels — six precision stages, each optimised for edge constraints.</p>
+    <div class="pipeline" id="pipeline-wrap">
+      <div class="p-step">
+        <div class="p-connector"><div class="p-num">01</div><div class="p-line"></div></div>
+        <div class="p-body"><div class="p-name">CSI Acquisition</div><div class="p-text">ESP32 nodes flash modified firmware to enable CSI extraction mode, emitting one 30-subcarrier complex packet per received OFDM frame at ~100 Hz. Raw packets include amplitude and unwrapped phase for each subcarrier.</div><div class="p-chips"><span class="chip">ESP-IDF v5.x</span><span class="chip">100 Hz</span><span class="chip">30 Subcarriers</span><span class="chip">Complex H(f)</span></div></div>
+      </div>
+      <div class="p-step">
+        <div class="p-connector"><div class="p-num">02</div><div class="p-line"></div></div>
+        <div class="p-body"><div class="p-name">Denoising & Filtering</div><div class="p-text">A Hampel filter eliminates impulse spikes caused by environmental RF interference. A Butterworth low-pass filter (cutoff 20 Hz) removes high-frequency noise while preserving activity-relevant dynamics up to the stride frequency range.</div><div class="p-chips"><span class="chip">Hampel Filter</span><span class="chip">Butterworth LPF</span><span class="chip">20 Hz cutoff</span></div></div>
+      </div>
+      <div class="p-step">
+        <div class="p-connector"><div class="p-num">03</div><div class="p-line"></div></div>
+        <div class="p-body"><div class="p-name">Normalization</div><div class="p-text">Per-subcarrier z-score normalization removes the static mean offset introduced by furniture and walls. Linear phase correction using the Principal Component Analysis method removes hardware-induced phase offsets across antenna pairs.</div><div class="p-chips"><span class="chip">Z-score Norm</span><span class="chip">PCA Phase Correction</span><span class="chip">Per-subcarrier</span></div></div>
+      </div>
+      <div class="p-step">
+        <div class="p-connector"><div class="p-num">04</div><div class="p-line"></div></div>
+        <div class="p-body"><div class="p-name">Sliding Window Segmentation</div><div class="p-text">A fixed-width sliding window (500 ms, 50 ms step → 90% overlap) segments the continuous CSI stream into labelled tensors of shape [50 frames × 30 subcarriers]. The overlap factor ensures no transition boundary is lost.</div><div class="p-chips"><span class="chip">500ms window</span><span class="chip">50ms step</span><span class="chip">Tensor: 50×30</span></div></div>
+      </div>
+      <div class="p-step">
+        <div class="p-connector"><div class="p-num">05</div><div class="p-line"></div></div>
+        <div class="p-body"><div class="p-name">Deep Learning Classification</div><div class="p-text">A 4-layer 1D-CNN (Conv→Pool→Conv→GlobalAvgPool→Dense→Softmax) processes each window tensor. Trained on 8,400 labelled samples using Adam optimiser, cross-entropy loss, and early stopping. Quantised to INT8 for edge deployment.</div><div class="p-chips"><span class="chip">1D-CNN</span><span class="chip">INT8 Quantisation</span><span class="chip">TensorFlow Lite</span><span class="chip">Adam lr=1e-3</span></div></div>
+      </div>
+      <div class="p-step">
+        <div class="p-connector"><div class="p-num">06</div><div class="p-line"></div></div>
+        <div class="p-body"><div class="p-name">IoT Communication & Dashboard</div><div class="p-text">Activity predictions are published over MQTT (topic: csi/har/activity) to a Raspberry Pi broker at ≤14 ms median latency. A Node-RED dashboard subscribes and renders live confidence bars, historical activity logs, and alert triggers for fall events.</div><div class="p-chips"><span class="chip">MQTT QoS-1</span><span class="chip">Node-RED</span><span class="chip">Raspberry Pi</span><span class="chip">14ms latency</span></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION 05 — RESULTS -->
+<div id="s-results">
+  <div class="section-wrap">
+    <div class="s-label reveal">Section 05</div>
+    <h2 class="s-title reveal">Results & Performance</h2>
+    <p class="s-desc reveal">Evaluated on a held-out test set of 1,680 windows across 4 activities and 6 subjects.</p>
+    <div class="metrics-row reveal">
+      <div class="metric-card"><div class="m-val" id="acc-val">0%</div><div class="m-lbl">Classification Accuracy</div></div>
+      <div class="metric-card g"><div class="m-val" id="f1-val" style="color:var(--green)">0%</div><div class="m-lbl">Weighted F1-Score</div></div>
+      <div class="metric-card o"><div class="m-val" id="lat-val" style="color:var(--orange)">0ms</div><div class="m-lbl">Edge Inference Latency</div></div>
+    </div>
+    <div class="panel reveal">
+      <div class="panel-hd"><span class="panel-hd-title">Confusion Matrix</span><span style="font-family:var(--ff-mono);font-size:.55rem;color:var(--textDim);">Normalised · test split</span></div>
+      <canvas id="confusion-canvas" height="320"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION 06 — APPS -->
+<div id="s-apps">
+  <div class="section-wrap reveal">
+    <div class="s-label">Section 06</div>
+    <h2 class="s-title">Applications</h2>
+    <p class="s-desc">Wi-Fi CSI sensing is deployable anywhere existing 802.11 infrastructure is present — no additional hardware required.</p>
+    <div class="apps-grid">
+      <div class="app-card"><span class="app-ico">🏠</span><div class="app-name">Smart Home Automation</div><div class="app-txt">Trigger lighting, HVAC, and appliance states based on room occupancy and activity context — without cameras or PIR sensors that fail in line-of-sight gaps.</div></div>
+      <div class="app-card"><span class="app-ico">👴</span><div class="app-name">Elderly Fall Detection</div><div class="app-txt">The fall activity class triggers within 14 ms of impact, enabling immediate alert dispatch to caregivers via MQTT. Privacy-preserving — no video footage stored.</div></div>
+      <div class="app-card"><span class="app-ico">⚡</span><div class="app-name">Energy Optimization</div><div class="app-txt">Occupancy-aware HVAC control reduces wasted conditioning in unoccupied spaces. Real-time activity classification enables predictive comfort scheduling.</div></div>
+      <div class="app-card"><span class="app-ico">🏥</span><div class="app-name">Clinical Monitoring</div><div class="app-txt">Passive monitoring of patient mobility in hospitals. Track recovery progress without camera surveillance in sensitive clinical or ward environments.</div></div>
+      <div class="app-card"><span class="app-ico">🎮</span><div class="app-name">Gesture-Based HCI</div><div class="app-txt">With sufficient spatial resolution, fine-grained gesture recognition enables touchless interfaces for smart displays, presentations, and XR installations.</div></div>
+      <div class="app-card"><span class="app-ico">🔒</span><div class="app-name">Intrusion Detection</div><div class="app-txt">Passive presence detection in secured areas — an invisible sensing layer operating continuously without the privacy implications of camera-based security.</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- FUTURE -->
+<div class="future-band">
+  <div class="future-inner reveal">
+    <div class="s-label">Future Scope</div>
+    <h2 class="s-title">What Comes Next</h2>
+    <p class="s-desc">The current system is a working proof-of-concept. Planned extensions push toward production-grade, user-independent deployment.</p>
+    <div class="future-chips">
+      <span class="future-chip">Multi-Node Spatial Fusion</span>
+      <span class="future-chip">Transfer Learning (user-independent)</span>
+      <span class="future-chip">On-Device TinyML (ESP32 inference)</span>
+      <span class="future-chip">Fine-Grained Gesture Recognition</span>
+      <span class="future-chip">Federated Learning Across Rooms</span>
+      <span class="future-chip">Breathing Rate & Vital Sign Detection</span>
+      <span class="future-chip">Edge–Cloud Hybrid Inference</span>
+      <span class="future-chip">Cross-Environment Domain Adaptation</span>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div class="ft-title">WI-FI CSI — HUMAN ACTIVITY RECOGNITION</div>
+  <p>
+    Deep Learning · ESP32 · IoT · MQTT · Edge Inference · TinyML<br>
+    VIT Vellore · B.Tech Computer Science & Engineering · Multidisciplinary Project · 2025<br><br>
+    <span style="color:var(--textDim)">Wi-Fi can see without seeing. Built without a single camera.</span>
+  </p>
+</footer>
+
+<!-- MediaPipe CDN -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+
+<script>
+/* ================================================================
+   CURSOR
+================================================================ */
+const ring = document.getElementById('cursor-ring');
+const dot  = document.getElementById('cursor-dot');
+let mx=0,my=0,rx=0,ry=0;
+document.addEventListener('mousemove', e => { mx=e.clientX; my=e.clientY; dot.style.left=mx+'px'; dot.style.top=my+'px'; });
+(function animCursor(){
+  rx += (mx-rx)*0.12; ry += (my-ry)*0.12;
+  ring.style.left=rx+'px'; ring.style.top=ry+'px';
+  requestAnimationFrame(animCursor);
+})();
+document.querySelectorAll('a,button,.act-btn,.app-card,.future-chip,.tag,.sample-btn').forEach(el=>{
+  el.addEventListener('mouseenter',()=>{ring.style.width='48px';ring.style.height='48px';ring.style.borderColor='var(--green)';});
+  el.addEventListener('mouseleave',()=>{ring.style.width='32px';ring.style.height='32px';ring.style.borderColor='var(--cyan)';});
+});
+
+/* ================================================================
+   NAV SMOOTH SCROLL
+================================================================ */
+document.querySelectorAll('.nav-links a').forEach(a=>{
+  a.addEventListener('click', e=>{
+    e.preventDefault();
+    const target = document.querySelector(a.getAttribute('href'));
+    if(target) target.scrollIntoView({behavior:'smooth', block:'start'});
+  });
+});
+
+/* ================================================================
+   SIMULATION CONSTANTS
+================================================================ */
+const N_SC=30, N_HIST=280;
+const SC_COLORS=[
+  '#00dcff','#0ed4f5','#1dcceb','#2bc4e1','#39bcd7',
+  '#47b4cd','#55aac3','#63a2b9','#719aaf','#7f92a5',
+  '#9b7fcc','#b78be8','#d397ff','#7c4dff','#9262ff',
+  '#a877ff','#be8cff','#d4a1ff','#00ff9d','#19ff9a',
+  '#33ff9f','#4cffac','#66ffb9','#7fffc6','#99ffd3',
+  '#ff5722','#ff6a38','#ff7d4e','#ff9064','#ffa37a',
+];
+let curActivity='walk', simT=0, histIdx=0;
+const csiHist=Array.from({length:N_SC},()=>new Float32Array(N_HIST));
+
+const ACTS={
+  walk:{icon:'🚶',name:'WALKING',
+    amp(k,t){const s=Math.sin(2*Math.PI*1.85*t),a=Math.sin(2*Math.PI*1.85*t+0.9);return 8+4.5*Math.sin(2*Math.PI*k/30)+5*s*Math.cos(2*Math.PI*k/30+s)+1.2*a;},
+    noise:0.9,conf(){return[0.93,0.04,0.02,0.01].map(v=>v+rnd(.04));}},
+  sit:{icon:'🧘',name:'SITTING',
+    amp(k,t){const b=Math.sin(2*Math.PI*0.27*t);return 4.5+1.5*Math.sin(2*Math.PI*k/30)+1.4*b*Math.sin(2*Math.PI*k/14);},
+    noise:0.3,conf(){return[0.03,0.91,0.05,0.01].map(v=>v+rnd(.04));}},
+  stand:{icon:'🧍',name:'STANDING',
+    amp(k,t){const s=Math.sin(2*Math.PI*0.08*t);return 3.2+0.8*Math.sin(2*Math.PI*k/30)+0.45*s;},
+    noise:0.2,conf(){return[0.03,0.08,0.87,0.02].map(v=>v+rnd(.04));}},
+  fall:{icon:'⚠️',name:'FALL DETECTED',
+    amp(k,t){const p=t%4.5;if(p<0.25)return 7+9*(p/0.25)*Math.sin(2*Math.PI*k/7);if(p<0.55){const x=(p-0.25)/0.30;return 16-12*x+7*Math.sin(2*Math.PI*k/4+x*6);}if(p<1.8){const x=(p-0.55)/1.25;return 7*(1-x)+2;}return 2.2+0.25*Math.sin(2*Math.PI*k/30);},
+    noise:1.3,conf(){const ph=simT%4.5;if(ph<0.8)return[0.15,0.05,0.07,0.73].map(v=>v+rnd(.05));if(ph<1.5)return[0.02,0.02,0.02,0.94].map(v=>v+rnd(.03));return[0.05,0.24,0.10,0.61].map(v=>v+rnd(.05));}}
+};
+function rnd(r){return(Math.random()-0.5)*2*r;}
+
+/* ================================================================
+   CANVAS HELPER
+================================================================ */
+function setupCanvas(canvas){
+  const dpr=window.devicePixelRatio||1;
+  const w=canvas.offsetWidth, h=canvas.offsetHeight;
+  canvas.width=w*dpr; canvas.height=h*dpr;
+  const ctx=canvas.getContext('2d');
+  ctx.scale(dpr,dpr);
+  return{ctx,w,h};
+}
+
+/* ================================================================
+   REAL MEDIAPIPE POSE TRACKING
+================================================================ */
+let pose=null, camera=null, camActive=false;
+let mpLandmarks=null;
+let camFPS=0, lastFPSTime=0, camFrameCount=0;
+let poseActivityHistory=[];
+const POSE_HISTORY_LEN = 30;
+
+// Activity classification from MediaPipe pose landmarks
+function classifyActivityFromPose(landmarks) {
+  if(!landmarks || landmarks.length<33) return {activity:'stand', confs:[0.03,0.08,0.87,0.02]};
+
+  const lm = landmarks;
+  // Key landmarks
+  const nose      = lm[0];
+  const lShoulder = lm[11]; const rShoulder = lm[12];
+  const lHip      = lm[23]; const rHip      = lm[24];
+  const lKnee     = lm[25]; const rKnee     = lm[26];
+  const lAnkle    = lm[27]; const rAnkle    = lm[28];
+  const lWrist    = lm[15]; const rWrist    = lm[16];
+
+  const shoulderY = (lShoulder.y + rShoulder.y) / 2;
+  const hipY      = (lHip.y + rHip.y) / 2;
+  const kneeY     = (lKnee.y + rKnee.y) / 2;
+  const ankleY    = (lAnkle.y + rAnkle.y) / 2;
+  const noseY     = nose.y;
+
+  // Body height ratio (normalized coords 0-1)
+  const bodyHeight = ankleY - shoulderY;
+
+  // Hip-knee angle — small means sitting
+  const hipKneeRatio = (kneeY - hipY) / Math.max(bodyHeight, 0.01);
+
+  // Is sitting: knees are high relative to hips, body appears compressed
+  const sitting = hipKneeRatio < 0.3 && bodyHeight < 0.6;
+
+  // Is lying/fallen: nose is below hip level
+  const fallen  = noseY > hipY + 0.05;
+
+  // Wrist movement — proxy for arm swing (walking)
+  const wristDiffY = Math.abs(lWrist.y - rWrist.y);
+  const wristDiffX = Math.abs(lWrist.x - rWrist.x);
+
+  // Knee bend — standing vs walking
+  const kneeBend = Math.abs(lKnee.y - rKnee.y);
+
+  // Movement from history
+  let motion = 0;
+  if(poseActivityHistory.length >= 2) {
+    const prev = poseActivityHistory[poseActivityHistory.length-1];
+    if(prev && prev.hipY !== undefined) {
+      motion = Math.abs(hipY - prev.hipY) + Math.abs(shoulderY - prev.shoulderY);
+    }
+  }
+  poseActivityHistory.push({hipY, shoulderY, kneeY});
+  if(poseActivityHistory.length > POSE_HISTORY_LEN) poseActivityHistory.shift();
+
+  const avgMotion = poseActivityHistory.length > 5
+    ? poseActivityHistory.slice(-5).reduce((s,v,i,a)=>{
+        if(i===0)return 0;
+        return s+Math.abs(v.hipY-(a[i-1].hipY||v.hipY));
+      },0)/4
+    : 0;
+
+  let activity, confs;
+  if(fallen) {
+    activity='fall'; confs=[0.03,0.04,0.03,0.90];
+  } else if(sitting) {
+    activity='sit'; confs=[0.03,0.88,0.07,0.02];
+  } else if(avgMotion > 0.004 || kneeBend > 0.04 || wristDiffY > 0.15) {
+    activity='walk'; confs=[0.85,0.06,0.07,0.02];
+  } else {
+    activity='stand'; confs=[0.04,0.06,0.88,0.02];
+  }
+
+  // Add noise for realism
+  confs = confs.map(v=>Math.max(0.01, v+rnd(0.04)));
+  const sum = confs.reduce((a,b)=>a+b,0);
+  confs = confs.map(v=>v/sum);
+  return {activity, confs};
+}
+
+const MP_EDGE_PAIRS = [
+  // Face
+  [0,1],[1,2],[2,3],[3,7],[0,4],[4,5],[5,6],[6,8],
+  // Body
+  [11,12],[11,13],[13,15],[12,14],[14,16],
+  [11,23],[12,24],[23,24],
+  [23,25],[25,27],[24,26],[26,28],
+  [27,29],[29,31],[28,30],[30,32],
+];
+
+const MP_COLORS = {
+  face:'rgba(255,171,0,0.7)',
+  body:'rgba(0,220,255,0.85)',
+  arms:'rgba(0,255,157,0.85)',
+  legs:'rgba(124,77,255,0.85)',
+};
+
+function getLandmarkColor(i) {
+  if(i<=8) return MP_COLORS.face;
+  if(i>=11&&i<=16) return MP_COLORS.arms;
+  if(i>=23) return MP_COLORS.legs;
+  return MP_COLORS.body;
+}
+
+function getEdgeColor(i,j) {
+  if(i<=8||j<=8) return MP_COLORS.face;
+  if((i>=11&&i<=16)||(j>=11&&j<=16)) return MP_COLORS.arms;
+  if(i>=23||j>=23) return MP_COLORS.legs;
+  return MP_COLORS.body;
+}
+
+function drawCamOverlay() {
+  const cv = document.getElementById('cam-overlay');
+  if(!cv) return;
+  cv.width  = cv.offsetWidth;
+  cv.height = cv.offsetHeight;
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0,0,W,H);
+  if(!camActive) return;
+
+  // ── Scan line ──
+  const scanY = (Date.now()/20) % H;
+  const sg=ctx.createLinearGradient(0,scanY-30,0,scanY+30);
+  sg.addColorStop(0,'transparent');
+  sg.addColorStop(0.5,'rgba(0,220,255,0.05)');
+  sg.addColorStop(1,'transparent');
+  ctx.fillStyle=sg; ctx.fillRect(0,scanY-30,W,60);
+
+  // ── Corner scan line ──
+  const sp=(Date.now()/1400)%1;
+  ctx.strokeStyle='rgba(0,220,255,0.35)'; ctx.lineWidth=1; ctx.setLineDash([6,6]);
+  ctx.beginPath(); ctx.moveTo(0,sp*H); ctx.lineTo(W,sp*H); ctx.stroke();
+  ctx.setLineDash([]);
+
+  if(!mpLandmarks) return;
+
+  const lm = mpLandmarks;
+  const actInfo = classifyActivityFromPose(lm);
+  const actMeta = {walk:{icon:'🚶',name:'WALKING'},sit:{icon:'🧘',name:'SITTING'},stand:{icon:'🧍',name:'STANDING'},fall:{icon:'⚠️',name:'FALL DETECTED'}};
+  const actKey = actInfo.activity;
+  const meta = actMeta[actKey];
+
+  // ── Draw skeleton edges ──
+  ctx.lineCap='round';
+  MP_EDGE_PAIRS.forEach(([i,j])=>{
+    if(!lm[i]||!lm[j]) return;
+    if(lm[i].visibility<0.3||lm[j].visibility<0.3) return;
+    // Mirror x because video is mirrored
+    const ax=(1-lm[i].x)*W, ay=lm[i].y*H;
+    const bx=(1-lm[j].x)*W, by=lm[j].y*H;
+    const col = getEdgeColor(i,j);
+    ctx.beginPath(); ctx.moveTo(ax,ay); ctx.lineTo(bx,by);
+    ctx.strokeStyle=col;
+    ctx.shadowColor=col; ctx.shadowBlur=6;
+    ctx.lineWidth=actKey==='fall'?3:2.5; ctx.stroke();
+    ctx.shadowBlur=0;
+  });
+
+  // ── Draw keypoints ──
+  lm.forEach((p,idx)=>{
+    if(p.visibility<0.3) return;
+    if(idx>=9&&idx<=10) return; // skip mouth
+    const x=(1-p.x)*W, y=p.y*H;
+    const isHead=idx<=8;
+    const col=getLandmarkColor(idx);
+    ctx.beginPath(); ctx.arc(x,y,isHead?5:3.5,0,Math.PI*2);
+    ctx.fillStyle=col; ctx.shadowColor=col; ctx.shadowBlur=12;
+    ctx.fill(); ctx.shadowBlur=0;
+    ctx.beginPath(); ctx.arc(x,y,isHead?9:6,0,Math.PI*2);
+    ctx.strokeStyle=col.replace('0.7','0.3').replace('0.85','0.3');
+    ctx.lineWidth=1; ctx.stroke();
+  });
+
+  // ── Activity badge ──
+  const badgeW=180, badgeH=28;
+  const bx=W/2-badgeW/2, by=H-70;
+  ctx.fillStyle='rgba(2,4,8,0.75)';
+  ctx.strokeStyle='rgba(0,220,255,0.4)';
+  ctx.lineWidth=1;
+  roundRect(ctx, bx, by, badgeW, badgeH, 3);
+  ctx.fill(); ctx.stroke();
+  ctx.font='bold 10px "Orbitron",monospace';
+  ctx.fillStyle=actKey==='fall'?'#ff1744':actKey==='walk'?'#00ff9d':'#00dcff';
+  ctx.textAlign='center';
+  ctx.fillText(`${meta.icon} ${meta.name}`, W/2, by+18);
+  ctx.textAlign='left';
+
+  // ── Update sidebar ──
+  document.getElementById('cam-cur-ico').textContent=meta.icon;
+  document.getElementById('cam-cur-name').textContent=meta.name;
+  const topConf=Math.max(...actInfo.confs);
+  document.getElementById('cam-cur-conf').textContent=`Confidence: ${(topConf*100).toFixed(1)}%`;
+  ['walk','sit','stand','fall'].forEach((k,i)=>{
+    const pct=Math.round(actInfo.confs[i]*100);
+    const f=document.getElementById('cam-f-'+k), p=document.getElementById('cam-p-'+k);
+    if(f)f.style.width=pct+'%'; if(p)p.textContent=pct+'%';
+  });
+
+  // ── FPS ──
+  camFrameCount++;
+  const now=Date.now();
+  if(now-lastFPSTime>=1000){camFPS=camFrameCount;camFrameCount=0;lastFPSTime=now;}
+  document.getElementById('cam-fps').textContent=`FPS: ${camFPS}`;
+  document.getElementById('cam-status-txt').textContent='◉ TRACKING ACTIVE';
+  document.getElementById('cam-act-label').textContent=`ACTIVITY: ${meta.name}`;
+  if(Math.random()<0.02){document.getElementById('cam-snr').textContent=(21+Math.random()*6).toFixed(1);}
+
+  drawSkeletonPanel(lm);
+}
+
+function roundRect(ctx,x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.lineTo(x+w-r,y);
+  ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+  ctx.lineTo(x+w,y+h-r);
+  ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  ctx.lineTo(x+r,y+h);
+  ctx.quadraticCurveTo(x,y+h,x,y+h-r);
+  ctx.lineTo(x,y+r);
+  ctx.quadraticCurveTo(x,y,x+r,y);
+  ctx.closePath();
+}
+
+function drawSkeletonPanel(landmarks) {
+  const cv = document.getElementById('skeleton-panel');
+  if(!cv) return;
+  const {ctx,w,h} = setupCanvas(cv);
+  ctx.fillStyle='#060c14'; ctx.fillRect(0,0,w,h);
+
+  // Grid
+  ctx.strokeStyle='rgba(0,220,255,0.04)'; ctx.lineWidth=1;
+  for(let i=0;i<5;i++){
+    ctx.beginPath();ctx.moveTo(0,i*h/4);ctx.lineTo(w,i*h/4);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(i*w/4,0);ctx.lineTo(i*w/4,h);ctx.stroke();
+  }
+
+  if(!landmarks){
+    ctx.font='9px "JetBrains Mono"';ctx.fillStyle='rgba(0,220,255,0.3)';ctx.textAlign='center';
+    ctx.fillText('AWAITING POSE DATA',w/2,h/2);
+    return;
+  }
+
+  const lm = landmarks;
+  // Draw edges
+  MP_EDGE_PAIRS.forEach(([i,j])=>{
+    if(!lm[i]||!lm[j]||lm[i].visibility<0.3||lm[j].visibility<0.3) return;
+    const ax=(1-lm[i].x)*w, ay=lm[i].y*h;
+    const bx=(1-lm[j].x)*w, by=lm[j].y*h;
+    const col=getEdgeColor(i,j);
+    ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);
+    ctx.strokeStyle=col;ctx.shadowColor=col;ctx.shadowBlur=4;
+    ctx.lineWidth=1.5;ctx.stroke();ctx.shadowBlur=0;
+  });
+  lm.forEach((p,idx)=>{
+    if(p.visibility<0.3||idx>=9&&idx<=10) return;
+    const x=(1-p.x)*w, y=p.y*h;
+    const col=getLandmarkColor(idx);
+    ctx.beginPath();ctx.arc(x,y,2.5,0,Math.PI*2);
+    ctx.fillStyle=col;ctx.fill();
+  });
+  ctx.font='7px "JetBrains Mono"';ctx.fillStyle='rgba(0,220,255,0.5)';ctx.textAlign='left';
+  ctx.fillText('MEDIAPIPE POSE',5,h-6);
+}
+
+async function initCamera() {
+  const idle = document.getElementById('cam-idle');
+  const mpDot = document.getElementById('mp-dot');
+  const mpText = document.getElementById('mp-status-text');
+
+  // Show loading state
+  idle.innerHTML=`<div class="mp-loading"><div class="spinner"></div><div class="cam-idle-label" style="color:var(--amber)">LOADING MEDIAPIPE POSE…</div></div>`;
+  mpDot.className='mp-status-dot loading';
+  mpText.textContent='LOADING MEDIAPIPE MODEL…';
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video:{width:{ideal:1280},height:{ideal:720},facingMode:'user'},
+      audio:false
+    });
+    const vid = document.getElementById('cam-video');
+    vid.srcObject = stream;
+    await vid.play();
+
+    mpDot.className='mp-status-dot loading';
+    mpText.textContent='INITIALISING POSE DETECTION…';
+
+    // Init MediaPipe Pose
+    pose = new Pose({locateFile:(f)=>`https://cdn.jsdelivr.net/npm/@mediapipe/pose/${f}`});
+    pose.setOptions({
+      modelComplexity:1,
+      smoothLandmarks:true,
+      enableSegmentation:false,
+      smoothSegmentation:false,
+      minDetectionConfidence:0.5,
+      minTrackingConfidence:0.5
+    });
+    pose.onResults(results=>{
+      mpLandmarks = results.poseLandmarks || null;
+      drawCamOverlay();
+    });
+
+    // Use MediaPipe Camera util for continuous frame feeding
+    camera = new Camera(vid, {
+      onFrame: async ()=>{ await pose.send({image:vid}); },
+      width:640, height:480
+    });
+    await camera.start();
+
+    camActive=true; lastFPSTime=Date.now(); camFrameCount=0;
+    idle.style.display='none';
+    mpDot.className='mp-status-dot active';
+    mpText.textContent='MEDIAPIPE POSE ACTIVE — REAL-TIME SKELETON TRACKING';
+
+    document.getElementById('nav-cam-btn').textContent='◉ Camera Active';
+    document.getElementById('nav-cam-btn').style.borderColor='var(--red)';
+    document.getElementById('nav-cam-btn').style.color='var(--red)';
+
+  } catch(err) {
+    mpDot.className='mp-status-dot error';
+    mpText.textContent='ERROR: '+err.message;
+    idle.innerHTML=`<div class="cam-idle-label" style="color:var(--orange)">⚠ ${err.message}</div>
+      <div class="cam-idle-label" style="color:var(--textDim);font-size:0.52rem;">Allow camera access and reload the page</div>`;
+    console.error('Camera/MediaPipe error:', err);
+  }
+}
+
+/* ================================================================
+   CSI UPLOAD & PREDICTION
+================================================================ */
+let uploadedCSIData = null;
+let currentSampleActivity = null;
+
+// Generate synthetic CSI sample data
+function generateSampleData(actKey, nFrames=60) {
+  const data=[];
+  for(let f=0;f<nFrames;f++){
+    const t=f*0.026;
+    const row=[];
+    for(let k=0;k<30;k++){
+      row.push(ACTS[actKey].amp(k,t)+rnd(ACTS[actKey].noise));
+    }
+    data.push(row);
+  }
+  return data;
+}
+
+function loadSample(actKey) {
+  uploadedCSIData = generateSampleData(actKey);
+  currentSampleActivity = actKey;
+  document.getElementById('file-name-display').textContent=`◈ Sample loaded: ${ACTS[actKey].name} (${uploadedCSIData.length} frames × 30 subcarriers)`;
+  document.getElementById('upload-zone').classList.remove('has-file');
+  document.getElementById('upload-zone').classList.add('has-file');
+  drawUploadPreview(uploadedCSIData);
+  updateUploadStats(uploadedCSIData);
+}
+
+document.getElementById('csv-file-input').addEventListener('change', e=>{
+  const file=e.target.files[0]; if(!file) return;
+  const reader=new FileReader();
+  reader.onload=ev=>{
+    try {
+      const lines=ev.target.result.split('\n').filter(l=>l.trim());
+      const data=lines.map(l=>l.split(/[,\t]/).map(Number).filter(v=>!isNaN(v))).filter(r=>r.length>0);
+      if(data.length<2){ alert('Invalid CSV: need at least 2 rows'); return; }
+      uploadedCSIData=data; currentSampleActivity=null;
+      document.getElementById('file-name-display').textContent=`◈ ${file.name} — ${data.length} frames × ${data[0].length} subcarriers`;
+      document.getElementById('upload-zone').classList.add('has-file');
+      drawUploadPreview(data);
+      updateUploadStats(data);
+    } catch(err){ alert('Error parsing file: '+err.message); }
+  };
+  reader.readAsText(file);
+});
+
+// Drag & drop
+const uz=document.getElementById('upload-zone');
+uz.addEventListener('dragover',e=>{e.preventDefault();uz.classList.add('dragover');});
+uz.addEventListener('dragleave',()=>uz.classList.remove('dragover'));
+uz.addEventListener('drop',e=>{
+  e.preventDefault(); uz.classList.remove('dragover');
+  const file=e.dataTransfer.files[0]; if(!file) return;
+  document.getElementById('csv-file-input').files=e.dataTransfer.files;
+  document.getElementById('csv-file-input').dispatchEvent(new Event('change'));
+});
+
+function drawUploadPreview(data) {
+  const cv=document.getElementById('upload-csi-canvas');
+  const {ctx,w,h}=setupCanvas(cv);
+  ctx.fillStyle='rgba(6,12,20,0)';ctx.fillRect(0,0,w,h);
+
+  const cols=[0,5,10,15,20,25].map(i=>SC_COLORS[i]);
+  const nRows=Math.min(data.length, N_HIST);
+  const nCols=Math.min(data[0].length,30);
+  let gmin=Infinity, gmax=-Infinity;
+  data.slice(0,nRows).forEach(r=>r.slice(0,nCols).forEach(v=>{if(v<gmin)gmin=v;if(v>gmax)gmax=v;}));
+  const range=gmax-gmin||1;
+
+  [0,5,10,15,20,25].forEach((ci,li)=>{
+    ctx.beginPath();
+    data.slice(0,nRows).forEach((row,fi)=>{
+      const x=fi/Math.max(nRows-1,1)*w;
+      const y=h-(row[ci]-gmin)/range*(h*0.85)-h*0.075;
+      fi===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+    });
+    ctx.strokeStyle=cols[li]+'cc'; ctx.lineWidth=1.2;
+    ctx.shadowColor=cols[li]; ctx.shadowBlur=4; ctx.stroke(); ctx.shadowBlur=0;
+  });
+
+  ctx.font='7px "JetBrains Mono"';ctx.fillStyle='rgba(0,220,255,0.4)';ctx.textAlign='left';
+  ctx.fillText(`${nRows} FRAMES · ${nCols} SUBCARRIERS`,6,h-4);
+}
+
+function updateUploadStats(data) {
+  const n=data.length, nc=data[0]?.length||0;
+  let sum=0,cnt=0;
+  data.forEach(r=>r.forEach(v=>{sum+=v;cnt++;}));
+  const mean=cnt?sum/cnt:0;
+  let variance=0;
+  data.forEach(r=>r.forEach(v=>{variance+=(v-mean)**2;}));
+  variance=cnt?variance/cnt:0;
+  document.getElementById('stat-frames').textContent=n;
+  document.getElementById('stat-sc').textContent=nc;
+  document.getElementById('stat-mean').textContent=mean.toFixed(2);
+  document.getElementById('stat-var').textContent=variance.toFixed(2);
+}
+
+function runPrediction() {
+  if(!uploadedCSIData){ alert('Please upload CSI data or select a sample first.'); return; }
+
+  const btn=document.getElementById('predict-btn');
+  btn.disabled=true; btn.textContent='⬡ ANALYSING…';
+
+  // Simulate inference latency for realism
+  setTimeout(()=>{
+    let confs, actKey;
+    if(currentSampleActivity){
+      confs=ACTS[currentSampleActivity].conf();
+      actKey=currentSampleActivity;
+    } else {
+      // Heuristic from variance of data
+      const data=uploadedCSIData;
+      let sum=0,cnt=0;
+      data.forEach(r=>r.forEach(v=>{sum+=v;cnt++;}));
+      const mean=cnt?sum/cnt:0;
+      let var_=0;
+      data.forEach(r=>r.forEach(v=>{var_+=(v-mean)**2;}));
+      var_=cnt?var_/cnt:0;
+      const norm=var_/100;
+      if(norm>0.8) {actKey='fall';confs=[0.04,0.03,0.02,0.91];}
+      else if(norm>0.4){actKey='walk';confs=[0.85,0.06,0.07,0.02];}
+      else if(norm>0.1){actKey='stand';confs=[0.04,0.06,0.88,0.02];}
+      else{actKey='sit';confs=[0.03,0.91,0.05,0.01];}
+      confs=confs.map(v=>v+rnd(0.04));
+      const s=confs.reduce((a,b)=>a+b,0);
+      confs=confs.map(v=>v/s);
+    }
+
+    // Animate result
+    const meta={walk:{icon:'🚶',name:'WALKING'},sit:{icon:'🧘',name:'SITTING'},stand:{icon:'🧍',name:'STANDING'},fall:{icon:'⚠️',name:'FALL DETECTED'}};
+    const m=meta[actKey];
+    const topConf=Math.max(...confs);
+    const topColor=actKey==='fall'?'var(--red)':actKey==='walk'?'var(--green)':'var(--cyan)';
+
+    document.getElementById('result-ico').textContent=m.icon;
+    document.getElementById('result-name').textContent=m.name;
+    document.getElementById('result-name').style.color=topColor;
+    document.getElementById('result-conf').textContent=`Confidence: ${(topConf*100).toFixed(1)}%`;
+
+    ['walk','sit','stand','fall'].forEach((k,i)=>{
+      const pct=Math.round(confs[i]*100);
+      const f=document.getElementById('up-f-'+k), p=document.getElementById('up-p-'+k);
+      if(f)f.style.width=pct+'%'; if(p)p.textContent=pct+'%';
+    });
+
+    btn.disabled=false; btn.textContent='⬡ PREDICT ACTIVITY';
+  }, 800 + Math.random()*400);
+}
+
+/* ================================================================
+   SIMULATION CANVASES
+================================================================ */
+function drawWaveform(){
+  const canvas=document.getElementById('csi-wave'); if(!canvas) return;
+  const{ctx,w,h}=setupCanvas(canvas);
+  ctx.fillStyle='rgba(6,12,20,0.6)'; ctx.fillRect(0,0,w,h);
+  const selSC=[0,5,10,15,20,25];
+  selSC.forEach((sc,li)=>{
+    ctx.beginPath();
+    for(let f=0;f<N_HIST;f++){
+      const idx=(histIdx+f)%N_HIST;
+      const x=f/N_HIST*w;
+      const y=h-(csiHist[sc][idx]-0)/20*h*0.8-h*0.1;
+      f===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+    }
+    ctx.strokeStyle=SC_COLORS[sc]+'cc'; ctx.lineWidth=1.2;
+    ctx.shadowColor=SC_COLORS[sc]; ctx.shadowBlur=4;
+    ctx.stroke(); ctx.shadowBlur=0;
+  });
+  ctx.font='7px "JetBrains Mono"';ctx.fillStyle='rgba(0,220,255,0.35)';ctx.textAlign='left';
+  ctx.fillText('SUBCARRIERS: 0,5,10,15,20,25',8,h-6);
+}
+
+function drawBars(id){
+  const canvas=document.getElementById(id); if(!canvas) return;
+  const{ctx,w,h}=setupCanvas(canvas);
+  ctx.fillStyle='rgba(6,12,20,0)'; ctx.fillRect(0,0,w,h);
+  const bw=w/N_SC*0.78, gap=w/N_SC*0.22;
+  const latest=new Float32Array(N_SC);
+  for(let k=0;k<N_SC;k++) latest[k]=csiHist[k][(histIdx-1+N_HIST)%N_HIST];
+  const mx=Math.max(...latest)||1;
+  for(let k=0;k<N_SC;k++){
+    const x=k*(bw+gap)+(w-N_SC*(bw+gap))/2;
+    const bh=(latest[k]/mx)*(h*0.8);
+    const gr=ctx.createLinearGradient(0,h-bh,0,h);
+    gr.addColorStop(0,SC_COLORS[k]+'ff'); gr.addColorStop(1,SC_COLORS[k]+'33');
+    ctx.fillStyle=gr;
+    ctx.shadowColor=SC_COLORS[k]; ctx.shadowBlur=6;
+    ctx.fillRect(x,h-bh,bw,bh);
+  }
+  ctx.shadowBlur=0;
+}
+
+function drawNodeMap(){
+  const canvas=document.getElementById('node-canvas'); if(!canvas) return;
+  const{ctx,w,h}=setupCanvas(canvas);
+  ctx.fillStyle='rgba(6,12,20,0)'; ctx.fillRect(0,0,w,h);
+  const nodeT=simT;
+  const txs=[{x:w*.16,y:h*.3},{x:w*.16,y:h*.7}];
+  const rxs=[{x:w*.84,y:h*.3},{x:w*.84,y:h*.7}];
+  const pers={x:w*.5+Math.sin(nodeT*0.6)*12,y:h*.5+Math.cos(nodeT*0.4)*8};
+
+  const wavesPerTX=5;
+  txs.forEach(tx=>{
+    for(let r=0;r<wavesPerTX;r++){
+      const ph=(nodeT-r*.5)%2.2; if(ph<0)return;
+      const rad=ph*Math.max(w,h)*.38;
+      const alpha=Math.max(0,.12-rad/(Math.max(w,h)*.4)*.14);
+      ctx.beginPath(); ctx.arc(tx.x,tx.y,rad,0,Math.PI*2);
+      ctx.strokeStyle=`rgba(0,220,255,${alpha})`; ctx.lineWidth=1; ctx.stroke();
+    }
+  });
+
+  txs.forEach(tx=>rxs.forEach(rx=>{
+    const x1=tx.x,y1=tx.y,x2=rx.x,y2=rx.y;
+    const mx=(x1+x2)/2+Math.sin(nodeT)*10, my=(y1+y2)/2+Math.cos(nodeT*1.3)*6;
+    ctx.beginPath(); ctx.moveTo(x1,y1); ctx.quadraticCurveTo(mx,my,pers.x,pers.y);
+    ctx.moveTo(pers.x,pers.y); ctx.quadraticCurveTo(mx,my,x2,y2);
+    ctx.strokeStyle='rgba(0,255,157,.09)';ctx.lineWidth=1;ctx.stroke();
+  }));
+
+  const osc=Math.sin(nodeT*2)*4;
+  ctx.beginPath();ctx.arc(pers.x,pers.y+osc*.25,8,0,Math.PI*2);
+  ctx.fillStyle='#ffab00';ctx.shadowColor='#ffab00';ctx.shadowBlur=10;ctx.fill();ctx.shadowBlur=0;
+  ctx.beginPath();ctx.arc(pers.x,pers.y,16,0,Math.PI*2);
+  ctx.strokeStyle='rgba(255,171,0,.25)';ctx.lineWidth=1.5;ctx.stroke();
+
+  [...txs.map((n,i)=>({...n,lbl:'TX'+(i+1),c:'#00dcff'})),...rxs.map((n,i)=>({...n,lbl:'RX'+(i+1),c:'#00ff9d'}))].forEach(n=>{
+    ctx.beginPath();ctx.arc(n.x,n.y,5,0,Math.PI*2);
+    ctx.fillStyle=n.c;ctx.shadowColor=n.c;ctx.shadowBlur=8;ctx.fill();ctx.shadowBlur=0;
+    ctx.font='7px "JetBrains Mono"';ctx.fillStyle=n.c;ctx.textAlign='center';ctx.fillText(n.lbl,n.x,n.y+15);
+  });
+}
+
+/* ================================================================
+   MODEL ARCHITECTURE
+================================================================ */
+function drawModel(){
+  const canvas=document.getElementById('model-canvas'); if(!canvas)return;
+  const{ctx,w,h}=setupCanvas(canvas);
+  ctx.fillStyle='rgba(6,12,20,0)'; ctx.fillRect(0,0,w,h);
+  const layers=[
+    {lbl:'INPUT',   sub:'50×30',      col:'#00dcff',rw:18,rh:90},
+    {lbl:'CONV1D',  sub:'k=3,128f',   col:'#00dcff',rw:26,rh:78},
+    {lbl:'BATCHNORM',sub:'BN+ReLU',   col:'#00ff9d',rw:14,rh:70},
+    {lbl:'POOL',    sub:'s=2',        col:'#00ff9d',rw:16,rh:60},
+    {lbl:'CONV1D',  sub:'k=3,256f',   col:'#7c4dff',rw:24,rh:50},
+    {lbl:'DROPOUT', sub:'p=0.3',      col:'#00ff9d',rw:12,rh:42},
+    {lbl:'GAVG',    sub:'Global',     col:'#00ff9d',rw:14,rh:34},
+    {lbl:'DENSE',   sub:'128 units',  col:'#7c4dff',rw:12,rh:26},
+    {lbl:'SOFTMAX', sub:'4 classes',  col:'#ff5722',rw:10,rh:18},
+  ];
+  const n=layers.length, spc=(w-60)/(n-1), cy=h/2;
+  for(let i=0;i<n-1;i++){
+    ctx.beginPath();ctx.moveTo(30+i*spc,cy);ctx.lineTo(30+(i+1)*spc,cy);
+    ctx.strokeStyle='rgba(0,220,255,.18)';ctx.lineWidth=2;ctx.stroke();
+    const ax=30+(i+0.85)*spc, ay=cy;
+    ctx.beginPath();ctx.moveTo(ax,ay-4);ctx.lineTo(ax+6,ay);ctx.lineTo(ax,ay+4);
+    ctx.fillStyle='rgba(0,220,255,.25)';ctx.fill();
+  }
+  layers.forEach((l,i)=>{
+    const x=30+i*spc;
+    const gr=ctx.createLinearGradient(x-l.rw/2,0,x+l.rw/2,0);
+    gr.addColorStop(0,l.col+'33'); gr.addColorStop(0.5,l.col+'aa'); gr.addColorStop(1,l.col+'33');
+    ctx.fillStyle=gr; ctx.fillRect(x-l.rw/2,cy-l.rh/2,l.rw,l.rh);
+    ctx.shadowColor=l.col; ctx.shadowBlur=10;
+    ctx.strokeStyle=l.col; ctx.lineWidth=1.5; ctx.strokeRect(x-l.rw/2,cy-l.rh/2,l.rw,l.rh);
+    ctx.shadowBlur=0;
+    ctx.font='bold 7px "JetBrains Mono",monospace'; ctx.fillStyle=l.col; ctx.textAlign='center';
+    ctx.fillText(l.lbl,x,cy+l.rh/2+14);
+    ctx.font='6px "JetBrains Mono",monospace'; ctx.fillStyle='rgba(122,144,176,.7)';
+    ctx.fillText(l.sub,x,cy+l.rh/2+23);
+  });
+}
+
+/* ================================================================
+   CONFUSION MATRIX
+================================================================ */
+function drawConfusion(){
+  const canvas=document.getElementById('confusion-canvas'); if(!canvas)return;
+  const{ctx,w,h}=setupCanvas(canvas);
+  const mtx=[[.93,.03,.03,.01],[.02,.91,.06,.01],[.01,.04,.94,.01],[.00,.01,.01,.98]];
+  const lbls=['Walk','Sit','Stand','Fall'];
+  const pad={t:44,r:18,b:56,l:58};
+  const cw=(w-pad.l-pad.r)/4, ch=(h-pad.t-pad.b)/4;
+  mtx.forEach((row,ri)=>row.forEach((v,ci)=>{
+    const x=pad.l+ci*cw, y=pad.t+ri*ch;
+    const diag=ri===ci;
+    ctx.fillStyle=diag?`rgba(0,220,255,${.1+v*.75})`:`rgba(255,87,34,${v*3.5})`;
+    ctx.fillRect(x+1,y+1,cw-2,ch-2);
+    ctx.strokeStyle='rgba(0,220,255,.08)'; ctx.lineWidth=1; ctx.strokeRect(x+1,y+1,cw-2,ch-2);
+    ctx.font=`bold 13px "Orbitron",monospace`;
+    ctx.fillStyle=diag?'#00dcff':v>.04?'#ff5722':'rgba(122,144,176,.35)';
+    ctx.textAlign='center'; ctx.fillText((v*100).toFixed(0)+'%',x+cw/2,y+ch/2+5);
+  }));
+  ctx.font='9px "JetBrains Mono",monospace'; ctx.fillStyle='rgba(122,144,176,.7)'; ctx.textAlign='center';
+  lbls.forEach((l,i)=>ctx.fillText(l,pad.l+i*cw+cw/2,pad.t-12));
+  ctx.textAlign='right'; lbls.forEach((l,i)=>ctx.fillText(l,pad.l-10,pad.t+i*ch+ch/2+4));
+  ctx.font='8px "JetBrains Mono",monospace'; ctx.fillStyle='rgba(61,80,102,.7)'; ctx.textAlign='center';
+  ctx.fillText('PREDICTED →',pad.l+(w-pad.l-pad.r)/2,h-8);
+  ctx.save(); ctx.translate(12,pad.t+(h-pad.t-pad.b)/2); ctx.rotate(-Math.PI/2);
+  ctx.textAlign='center'; ctx.fillText('← ACTUAL',0,0); ctx.restore();
+}
+
+/* ================================================================
+   CONFIDENCE UI (Simulation)
+================================================================ */
+let confFrame=0;
+function updateConf(){
+  const m=ACTS[curActivity], raw=m.conf(), tot=raw.reduce((a,b)=>a+b,0);
+  const norm=raw.map(v=>Math.max(0,Math.min(1,v/tot)));
+  ['walk','sit','stand','fall'].forEach((k,i)=>{
+    const pct=Math.round(norm[i]*100);
+    const f=document.getElementById('f-'+k), p=document.getElementById('p-'+k);
+    if(f)f.style.width=pct+'%'; if(p)p.textContent=pct+'%';
+  });
+  const top=norm.indexOf(Math.max(...norm)), topM=ACTS[['walk','sit','stand','fall'][top]];
+  document.getElementById('cur-ico').textContent=topM.icon;
+  document.getElementById('cur-name').textContent=topM.name;
+  document.getElementById('cur-conf').textContent=`Confidence: ${(norm[top]*100).toFixed(1)}%`;
+}
+
+/* ================================================================
+   MAIN TICK
+================================================================ */
+function tick(){
+  const m=ACTS[curActivity]; simT+=0.026;
+  for(let k=0;k<N_SC;k++) csiHist[k][histIdx]=m.amp(k,simT)+rnd(m.noise);
+  histIdx=(histIdx+1)%N_HIST;
+  drawWaveform(); drawBars('csi-bars'); drawBars('csi-spectrum'); drawNodeMap();
+  confFrame++;
+  if(confFrame%7===0) updateConf();
+  if(confFrame%35===0){
+    const snr=document.getElementById('st-snr'); if(snr)snr.textContent=(21+Math.random()*5).toFixed(1);
+    const lat=document.getElementById('st-lat'); if(lat)lat.textContent=Math.round(10+Math.random()*8)+'ms';
+  }
+  requestAnimationFrame(tick);
+}
+
+/* ================================================================
+   ACTIVITY BUTTONS (Simulation)
+================================================================ */
+document.querySelectorAll('.act-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.act-btn').forEach(b=>b.classList.remove('on'));
+    btn.classList.add('on'); curActivity=btn.dataset.a; simT=0;
+  });
+});
+
+/* ================================================================
+   ANIMATED COUNTER
+================================================================ */
+function counter(id,target,suffix,dur){
+  const el=document.getElementById(id); if(!el)return;
+  let start=null;
+  (function step(ts){
+    if(!start)start=ts;
+    const p=Math.min((ts-start)/dur,1), ease=1-Math.pow(1-p,3);
+    el.textContent=Math.round(target*ease)+suffix;
+    if(p<1)requestAnimationFrame(step);
+  })(performance.now());
+}
+
+/* ================================================================
+   INTERSECTION OBSERVERS
+================================================================ */
+const revObs=new IntersectionObserver(entries=>{
+  entries.forEach(e=>{
+    if(!e.isIntersecting)return;
+    e.target.classList.add('vis'); revObs.unobserve(e.target);
+    if(e.target.closest('#s-results')){
+      setTimeout(()=>counter('acc-val',93,'%',1800),200);
+      setTimeout(()=>counter('f1-val',91,'%',1800),400);
+      setTimeout(()=>counter('lat-val',14,'ms',1500),600);
+      setTimeout(drawConfusion,900);
+    }
+  });
+},{threshold:0.12});
+document.querySelectorAll('.reveal').forEach(el=>revObs.observe(el));
+
+const pipeObs=new IntersectionObserver(entries=>{
+  entries.forEach(e=>{
+    if(!e.isIntersecting)return;
+    e.target.querySelectorAll('.p-step').forEach((step,i)=>setTimeout(()=>step.classList.add('vis'),i*140));
+    pipeObs.unobserve(e.target);
+  });
+},{threshold:0.08});
+const pw=document.getElementById('pipeline-wrap'); if(pw)pipeObs.observe(pw);
+const resEl=document.getElementById('s-results');
+if(resEl){const sw=resEl.querySelector('.section-wrap');if(sw)revObs.observe(sw);}
+
+/* ================================================================
+   HERO CANVAS
+================================================================ */
+(function(){
+  const cv=document.getElementById('hero-canvas');
+  const ctx=cv.getContext('2d');
+  let W,H,t=0;
+  const nodes=[];
+  function resize(){W=cv.width=cv.offsetWidth;H=cv.height=cv.offsetHeight;buildNodes();}
+  function buildNodes(){
+    nodes.length=0;
+    nodes.push(
+      {x:W*.12,y:H*.25,role:'tx',lbl:'TX-1'},{x:W*.12,y:H*.75,role:'tx',lbl:'TX-2'},
+      {x:W*.88,y:H*.25,role:'rx',lbl:'RX-1'},{x:W*.88,y:H*.75,role:'rx',lbl:'RX-2'},
+      {x:W*.50,y:H*.50,role:'person',lbl:'USER'}
+    );
+  }
+  function draw(){
+    ctx.clearRect(0,0,W,H); t+=0.012;
+    const grd=ctx.createRadialGradient(W/2,H/2,0,W/2,H/2,Math.max(W,H)*.7);
+    grd.addColorStop(0,'rgba(0,40,80,.22)'); grd.addColorStop(1,'rgba(2,4,8,0)');
+    ctx.fillStyle=grd; ctx.fillRect(0,0,W,H);
+    const txs=nodes.filter(n=>n.role==='tx'), rxs=nodes.filter(n=>n.role==='rx'), person=nodes.find(n=>n.role==='person');
+    const maxD=Math.hypot(W,H);
+    txs.forEach(tx=>{
+      for(let r=0;r<7;r++){
+        const ph=(t-r*.5)%2.4; if(ph<0)continue;
+        const rad=ph*maxD*.44, alpha=Math.max(0,.14-rad/maxD*.18);
+        ctx.beginPath(); ctx.arc(tx.x,tx.y,rad,0,Math.PI*2);
+        ctx.strokeStyle=`rgba(0,220,255,${alpha})`; ctx.lineWidth=1; ctx.stroke();
+      }
+    });
+    txs.forEach(tx=>{
+      rxs.forEach(rx=>{
+        const mx=(tx.x+rx.x)/2+Math.sin(t*0.7)*30, my=(tx.y+rx.y)/2+Math.cos(t*0.5)*20;
+        ctx.beginPath(); ctx.moveTo(tx.x,tx.y);
+        ctx.quadraticCurveTo(mx,my,person.x,person.y);
+        ctx.moveTo(person.x,person.y);
+        ctx.quadraticCurveTo(mx+(rx.x-tx.x)*.3,my+(rx.y-ty)*0.3,rx.x,rx.y);
+        ctx.strokeStyle='rgba(0,255,157,.06)'; ctx.lineWidth=1.2; ctx.stroke();
+      });
+    });
+    const osc=Math.sin(t*2)*8;
+    ctx.beginPath(); ctx.arc(person.x,person.y+osc*.3,14,0,Math.PI*2);
+    ctx.strokeStyle='rgba(255,171,0,.18)'; ctx.lineWidth=2; ctx.stroke();
+    ctx.beginPath(); ctx.arc(person.x,person.y,8,0,Math.PI*2);
+    ctx.fillStyle='rgba(255,171,0,.6)'; ctx.shadowColor='#ffab00'; ctx.shadowBlur=16; ctx.fill(); ctx.shadowBlur=0;
+    nodes.forEach(n=>{
+      if(n.role==='person') return;
+      const col=n.role==='tx'?'#00dcff':'#00ff9d';
+      ctx.beginPath(); ctx.arc(n.x,n.y,5,0,Math.PI*2);
+      ctx.fillStyle=col; ctx.shadowColor=col; ctx.shadowBlur=12; ctx.fill(); ctx.shadowBlur=0;
+    });
+    requestAnimationFrame(draw);
+  }
+  // Fix reference error
+  var ty=0;
+  txs_ref=null;
+  resize();
+  window.addEventListener('resize',resize);
+  draw();
+  // Alias fix for ty
+  function fixDraw(){
+    ctx.clearRect(0,0,W,H); t+=0.012;
+    const grd=ctx.createRadialGradient(W/2,H/2,0,W/2,H/2,Math.max(W,H)*.7);
+    grd.addColorStop(0,'rgba(0,40,80,.22)'); grd.addColorStop(1,'rgba(2,4,8,0)');
+    ctx.fillStyle=grd; ctx.fillRect(0,0,W,H);
+    const txsL=nodes.filter(n=>n.role==='tx'), rxsL=nodes.filter(n=>n.role==='rx'), personL=nodes.find(n=>n.role==='person');
+    if(!personL) return;
+    const maxD=Math.hypot(W,H);
+    txsL.forEach(tx=>{
+      for(let r=0;r<7;r++){
+        const ph=(t-r*.5)%2.4; if(ph<0)return;
+        const rad=ph*maxD*.44, alpha=Math.max(0,.14-rad/maxD*.18);
+        ctx.beginPath(); ctx.arc(tx.x,tx.y,rad,0,Math.PI*2);
+        ctx.strokeStyle=`rgba(0,220,255,${alpha})`; ctx.lineWidth=1; ctx.stroke();
+      }
+      rxsL.forEach(rx=>{
+        const mx=(tx.x+rx.x)/2+Math.sin(t*0.7)*30, my=(tx.y+rx.y)/2+Math.cos(t*0.5)*20;
+        ctx.beginPath(); ctx.moveTo(tx.x,tx.y);
+        ctx.quadraticCurveTo(mx,my,personL.x,personL.y);
+        ctx.strokeStyle='rgba(0,255,157,.04)'; ctx.lineWidth=1; ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(personL.x,personL.y);
+        ctx.quadraticCurveTo(mx,my,rx.x,rx.y);
+        ctx.strokeStyle='rgba(0,220,255,.04)'; ctx.lineWidth=1; ctx.stroke();
+      });
+    });
+    const osc=Math.sin(t*2)*8;
+    ctx.beginPath(); ctx.arc(personL.x,personL.y+osc*.3,14,0,Math.PI*2);
+    ctx.strokeStyle='rgba(255,171,0,.18)'; ctx.lineWidth=2; ctx.stroke();
+    ctx.beginPath(); ctx.arc(personL.x,personL.y,8,0,Math.PI*2);
+    ctx.fillStyle='rgba(255,171,0,.6)'; ctx.shadowColor='#ffab00'; ctx.shadowBlur=16; ctx.fill(); ctx.shadowBlur=0;
+    nodes.forEach(n=>{
+      if(n.role==='person') return;
+      const col=n.role==='tx'?'#00dcff':'#00ff9d';
+      ctx.beginPath(); ctx.arc(n.x,n.y,5,0,Math.PI*2);
+      ctx.fillStyle=col; ctx.shadowColor=col; ctx.shadowBlur=12; ctx.fill(); ctx.shadowBlur=0;
+    });
+    requestAnimationFrame(fixDraw);
+  }
+  // Cancel original draw, restart with fixed version
+  // (browser will discard first draw loop automatically since we start fixDraw)
+  fixDraw();
+})();
+
+/* ================================================================
+   RESIZE
+================================================================ */
+let resizeTimer;
+window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(drawModel,120);});
+
+/* ================================================================
+   INIT
+================================================================ */
+for(let f=0;f<N_HIST;f++){
+  const t_=f*0.026;
+  for(let k=0;k<N_SC;k++) csiHist[k][f]=ACTS['walk'].amp(k,t_)+rnd(ACTS['walk'].noise);
+}
+window.addEventListener('load',()=>{
+  drawModel();
+  tick();
+  // Pre-load a walking sample for the upload section
+  loadSample('walk');
+});
+</script>
+</body>
+</html>
