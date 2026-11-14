@@ -742,8 +742,8 @@ footer p { font-family:var(--ff-mono); font-size:0.58rem; color:var(--textDim); 
 
         <div class="model-info-grid" style="margin-top:1rem;">
           <div class="model-info-cell"><div class="mi-label">Model</div><div class="mi-value">1D-CNN</div></div>
-          <div class="model-info-cell"><div class="mi-label">Dataset</div><div class="mi-value">NTU-Fi</div></div>
-          <div class="model-info-cell"><div class="mi-label">Accuracy</div><div class="mi-value">93.4%</div></div>
+          <div class="model-info-cell"><div class="mi-label">Dataset</div><div class="mi-value">NTU-Fi (planned)</div></div>
+          <div class="model-info-cell"><div class="mi-label">Accuracy</div><div class="mi-value">Not evaluated</div></div>
           <div class="model-info-cell"><div class="mi-label">Classes</div><div class="mi-value">4 Acts</div></div>
         </div>
       </div>
@@ -895,7 +895,7 @@ footer p { font-family:var(--ff-mono); font-size:0.58rem; color:var(--textDim); 
       </div>
       <div class="p-step">
         <div class="p-connector"><div class="p-num">05</div><div class="p-line"></div></div>
-        <div class="p-body"><div class="p-name">Deep Learning Classification</div><div class="p-text">A 4-layer 1D-CNN (Conv→Pool→Conv→GlobalAvgPool→Dense→Softmax) processes each window tensor. Trained on 8,400 labelled samples using Adam optimiser, cross-entropy loss, and early stopping. Quantised to INT8 for edge deployment.</div><div class="p-chips"><span class="chip">1D-CNN</span><span class="chip">INT8 Quantisation</span><span class="chip">TensorFlow Lite</span><span class="chip">Adam lr=1e-3</span></div></div>
+        <div class="p-body"><div class="p-name">Deep Learning Classification</div><div class="p-text">The plan is a 4-layer 1D-CNN (Conv→Pool→Conv→GlobalAvgPool→Dense→Softmax) over each window, trained with Adam and cross-entropy and quantised to INT8 for edge devices. It has not been trained yet. This demo labels uploaded data with a simple variance rule instead.</div><div class="p-chips"><span class="chip">1D-CNN</span><span class="chip">INT8 Quantisation</span><span class="chip">TensorFlow Lite</span><span class="chip">Adam lr=1e-3</span></div></div>
       </div>
       <div class="p-step">
         <div class="p-connector"><div class="p-num">06</div><div class="p-line"></div></div>
@@ -909,15 +909,15 @@ footer p { font-family:var(--ff-mono); font-size:0.58rem; color:var(--textDim); 
 <div id="s-results">
   <div class="section-wrap">
     <div class="s-label reveal">Section 05</div>
-    <h2 class="s-title reveal">Results & Performance</h2>
-    <p class="s-desc reveal">Evaluated on a held-out test set of 1,680 windows across 4 activities and 6 subjects.</p>
+    <h2 class="s-title reveal">Results (illustrative)</h2>
+    <p class="s-desc reveal">No model has been trained or evaluated yet. The numbers and confusion matrix below are placeholders that show how results would be reported. They are not measurements.</p>
     <div class="metrics-row reveal">
       <div class="metric-card"><div class="m-val" id="acc-val">0%</div><div class="m-lbl">Classification Accuracy</div></div>
       <div class="metric-card g"><div class="m-val" id="f1-val" style="color:var(--green)">0%</div><div class="m-lbl">Weighted F1-Score</div></div>
       <div class="metric-card o"><div class="m-val" id="lat-val" style="color:var(--orange)">0ms</div><div class="m-lbl">Edge Inference Latency</div></div>
     </div>
     <div class="panel reveal">
-      <div class="panel-hd"><span class="panel-hd-title">Confusion Matrix</span><span style="font-family:var(--ff-mono);font-size:.55rem;color:var(--textDim);">Normalised · test split</span></div>
+      <div class="panel-hd"><span class="panel-hd-title">Confusion Matrix</span><span style="font-family:var(--ff-mono);font-size:.55rem;color:var(--textDim);">Illustrative only</span></div>
       <canvas id="confusion-canvas" height="320"></canvas>
     </div>
   </div>
@@ -931,7 +931,7 @@ footer p { font-family:var(--ff-mono); font-size:0.58rem; color:var(--textDim); 
     <p class="s-desc">Wi-Fi CSI sensing is deployable anywhere existing 802.11 infrastructure is present — no additional hardware required.</p>
     <div class="apps-grid">
       <div class="app-card"><span class="app-ico">🏠</span><div class="app-name">Smart Home Automation</div><div class="app-txt">Trigger lighting, HVAC, and appliance states based on room occupancy and activity context — without cameras or PIR sensors that fail in line-of-sight gaps.</div></div>
-      <div class="app-card"><span class="app-ico">👴</span><div class="app-name">Elderly Fall Detection</div><div class="app-txt">The fall activity class triggers within 14 ms of impact, enabling immediate alert dispatch to caregivers via MQTT. Privacy-preserving — no video footage stored.</div></div>
+      <div class="app-card"><span class="app-ico">👴</span><div class="app-name">Elderly Fall Detection</div><div class="app-txt">A fall class could trigger an alert to caregivers over MQTT within moments of the fall. Privacy-preserving — no video footage stored.</div></div>
       <div class="app-card"><span class="app-ico">⚡</span><div class="app-name">Energy Optimization</div><div class="app-txt">Occupancy-aware HVAC control reduces wasted conditioning in unoccupied spaces. Real-time activity classification enables predictive comfort scheduling.</div></div>
       <div class="app-card"><span class="app-ico">🏥</span><div class="app-name">Clinical Monitoring</div><div class="app-txt">Passive monitoring of patient mobility in hospitals. Track recovery progress without camera surveillance in sensitive clinical or ward environments.</div></div>
       <div class="app-card"><span class="app-ico">🎮</span><div class="app-name">Gesture-Based HCI</div><div class="app-txt">With sufficient spatial resolution, fine-grained gesture recognition enables touchless interfaces for smart displays, presentations, and XR installations.</div></div>
